@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sample Auth App</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+    <main>
+        <h1>Sample Auth App</h1>
+
+        <section id="guest">
+            <form id="auth-form">
+                <label>Username <input name="username" required autocomplete="username" /></label>
+                <label>Password <input name="password" type="password" required minlength="8"
+                        autocomplete="current-password" /></label>
+                <div class="row">
+                    <button type="submit" data-action="login">Log in</button>
+                    <button type="submit" data-action="register" class="secondary">Register</button>
+                </div>
+            </form>
+        </section>
+
+        <section id="member" hidden>
+            <p>Welcome, <strong id="who"></strong>!</p>
+            <button id="logout">Log out</button>
+        </section>
+
+        <p id="message" role="status"></p>
+    </main>
+    <script src="app.js"></script>
+</body>
+
+</html>

@@ -6,7 +6,7 @@ A minimal username/password authentication demo built with Express, `express-ses
 
 ## Requirements
 
-- Node.js 18 or later
+- Node.js 22.9 or later (`npm start` uses `--env-file-if-exists`)
 
 ## Getting started
 
@@ -15,14 +15,31 @@ npm install
 npm start
 ```
 
-Then open <http://localhost:3000>.
+Then open <http://localhost:3000> (or <https://localhost:3000> if you set up local HTTPS below).
+
+`npm start` loads variables from a `.env` file if one exists. Copy `.env.example` to `.env` and fill in `SESSION_SECRET`.
+
+### Local HTTPS (optional)
+
+If `certs/localhost.pem` and `certs/localhost-key.pem` exist, the server runs over HTTPS. Otherwise it uses plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
+
+```bash
+mkcert -install    # once per machine: trust mkcert's local CA
+mkdir -p certs
+mkcert -cert-file certs/localhost.pem -key-file certs/localhost-key.pem localhost 127.0.0.1 ::1
+```
+
+On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcert`) so that the Windows browser trusts the certificate. `certs/` is git-ignored, so the private key is never committed.
 
 ### Environment variables
 
-| Variable         | Default              | Purpose                                         |
-| ---------------- | -------------------- | ----------------------------------------------- |
-| `PORT`           | `3000`               | Port the server listens on                      |
-| `SESSION_SECRET` | `dev-only-change-me` | Secret used to sign the session cookie. **Set this outside local development.** |
+| Variable         | Default                     | Purpose                                         |
+| ---------------- | --------------------------- | ----------------------------------------------- |
+| `PORT`           | `3000`                      | Port the server listens on                      |
+| `SESSION_SECRET` | `dev-only-change-me`        | Secret used to sign the session cookie. **Required when `NODE_ENV=production`.** |
+| `NODE_ENV`       | —                           | Set to `production` to require `SESSION_SECRET`, mark cookies `secure` and trust the first proxy |
+| `HTTPS_KEY`      | `certs/localhost-key.pem`   | TLS private key for local HTTPS                 |
+| `HTTPS_CERT`     | `certs/localhost.pem`       | TLS certificate for local HTTPS                 |
 
 Example:
 
@@ -45,7 +62,7 @@ All endpoints accept and return JSON. Authentication uses a session cookie (`con
 
 - Passwords are hashed with bcrypt (cost factor 10).
 - Login returns the same error for an unknown user and a wrong password, so usernames can't be enumerated through it.
-- The session ID is regenerated on login to prevent session fixation.
+- The session ID is regenerated on login and on register to prevent session fixation.
 - The front end writes the username with `textContent`, never `innerHTML`, to avoid XSS.
 
 ## Project structure

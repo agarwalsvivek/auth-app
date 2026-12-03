@@ -38,7 +38,10 @@ if (!clients.includes(client)) {
   console.error(`CLIENT must be one of: ${clients.join(", ")}`);
   process.exit(1);
 }
-const clientDist = path.join(__dirname, client, "dist");
+// The front ends are sibling projects in apps/; certs/ is at the repo root.
+const appsDir = path.join(__dirname, "..");
+const rootDir = path.join(appsDir, "..");
+const clientDist = path.join(appsDir, client, "dist");
 app.use(express.static(clientDist));
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
@@ -142,7 +145,7 @@ app.get("/{*splat}", (_req, res) => {
       .status(503)
       .type("text")
       .send(
-        `Client not built. Run \`npm run build\` (builds ${client}/dist), or use \`npm run dev\` for development.`,
+        `Client not built. Run \`npm run build\` (builds apps/${client}/dist), or use \`npm run dev\` for development.`,
       );
   }
   res.sendFile(clientIndex);
@@ -150,8 +153,8 @@ app.get("/{*splat}", (_req, res) => {
 
 // Local HTTPS: use mkcert-generated certs if present (see README). In production,
 // TLS is expected to be terminated by the host/reverse proxy instead.
-const keyFile = process.env.HTTPS_KEY || path.join(__dirname, "certs", "localhost-key.pem");
-const certFile = process.env.HTTPS_CERT || path.join(__dirname, "certs", "localhost.pem");
+const keyFile = process.env.HTTPS_KEY || path.join(rootDir, "certs", "localhost-key.pem");
+const certFile = process.env.HTTPS_CERT || path.join(rootDir, "certs", "localhost.pem");
 
 if (fs.existsSync(keyFile) && fs.existsSync(certFile)) {
   https

@@ -1,12 +1,10 @@
 {
+  // Shared by every TypeScript config in apps/. Each project's tsconfig.app.json
+  // (browser code) and tsconfig.node.json (vite.config.ts) extend this and add
+  // their own target, lib, types and include.
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["vite/client"],
-    "jsx": "react-jsx",
     "noEmit": true,
     "isolatedModules": true,
     "moduleDetection": "force",
@@ -18,6 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
-  },
-  "include": ["src"]
+  }
 }

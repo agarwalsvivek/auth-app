@@ -5,5 +5,5 @@
     "source.fixAll.eslint": "explicit"
   },
   "eslint.validate": ["javascript", "typescript", "typescriptreact"],
-  "eslint.workingDirectories": [".", "react-router", "tanstack-router"]
+  "eslint.workingDirectories": ["apps/api", "apps/react-router", "apps/tanstack-router"]
 }

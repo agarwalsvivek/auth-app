@@ -1,35 +1,33 @@
 {
   "name": "auth-app",
   "version": "1.0.0",
+  "private": true,
   "description": "",
-  "main": "server.js",
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
-    "postinstall": "npm --prefix react-router install && npm --prefix tanstack-router install",
-    "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm --prefix react-router run dev\"",
-    "dev:tanstack": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm --prefix tanstack-router run dev\"",
-    "dev:api": "node --env-file-if-exists=.env --watch server.js",
-    "build": "npm --prefix react-router run build && npm --prefix tanstack-router run build",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "lint": "eslint server.js eslint.config.js && npm --prefix react-router run lint && npm --prefix tanstack-router run lint",
-    "typecheck": "npm --prefix react-router run typecheck && npm --prefix tanstack-router run typecheck",
+    "dev": "nx run react-router:dev",
+    "dev:tanstack": "nx run tanstack-router:dev",
+    "dev:api": "nx run api:dev",
+    "build": "nx run-many -t build",
+    "lint": "nx run-many -t lint",
+    "typecheck": "nx run-many -t typecheck",
+    "graph": "nx graph",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "start": "node --env-file-if-exists=.env server.js"
+    "start": "nx run api:start"
   },
   "keywords": [],
-  "type": "commonjs",
-  "dependencies": {
-    "bcryptjs": "^3.0.3",
-    "cookie-parser": "^1.4.7",
-    "express": "^5.3.0",
-    "jsonwebtoken": "^9.0.3"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
-    "prettier": "^3.10.1"
+    "nx": "^24.1.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
   }
 }

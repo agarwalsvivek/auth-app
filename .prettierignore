@@ -1,5 +1,5 @@
 node_modules
 package-lock.json
-react-router/dist
-tanstack-router/dist
-tanstack-router/src/routeTree.gen.ts
+dist
+.nx
+apps/tanstack-router/src/routeTree.gen.ts

@@ -4,8 +4,10 @@ A minimal username/password authentication demo built with Express, JSON Web Tok
 
 The front end exists twice, with the same UI and the same `src/lib/` code, so you can compare two routers:
 
-- [`react-router/`](react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
-- [`tanstack-router/`](tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
+- [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
+- [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
+
+The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has three projects: `api` (the Express server in `apps/api/`), `react-router` and `tanstack-router`. Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
 
 > **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
 
@@ -16,22 +18,25 @@ The front end exists twice, with the same UI and the same `src/lib/` code, so yo
 ## Getting started
 
 ```bash
-npm install          # also installs both front ends' dependencies (postinstall)
+npm install          # installs every project's dependencies (one root lockfile)
 npm run dev          # API server (watch mode) + React Router front end
 npm run dev:tanstack # API server (watch mode) + TanStack Router front end
+npm run dev:api      # API server only
 ```
+
+Each front end's `dev` task depends on `api:dev`, so Nx starts the API first. You can also run tasks directly, for example `npx nx dev tanstack-router` or `npx nx build react-router`.
 
 Then open <http://localhost:5173> (or <https://localhost:5173> if you set up local HTTPS below). Vite proxies `/api` to the Express server on port 3000, so the browser sees a single origin and the refresh cookie works unchanged.
 
 For a production-style run, build the client and let Express serve it:
 
 ```bash
-npm run build                   # builds react-router/dist and tanstack-router/dist
-npm start                       # serves react-router/dist and the API on port 3000
-CLIENT=tanstack-router npm start  # serves tanstack-router/dist instead
+npm run build                     # builds apps/react-router/dist and apps/tanstack-router/dist
+npm start                         # builds both clients if needed, then serves apps/react-router/dist and the API on port 3000
+CLIENT=tanstack-router npm start  # serves apps/tanstack-router/dist instead
 ```
 
-`npm start` loads variables from a `.env` file if one exists. Copy `.env.example` to `.env` and fill in `JWT_SECRET`.
+`npm start` loads variables from the root `.env` file if one exists. Copy `.env.example` to `.env` and fill in `JWT_SECRET`.
 
 ### Local HTTPS (optional)
 
@@ -52,8 +57,8 @@ On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcer
 | `PORT`       | `3000`                    | Port the server listens on                                                                   |
 | `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**          |
 | `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
-| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS                                                              |
-| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS                                                              |
+| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api/`)               |
+| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api/`)               |
 | `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
 | `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
 
@@ -101,43 +106,53 @@ Both front ends have the same routes:
 
 They differ only in how the routes and redirects are written:
 
-- **React Router** (`react-router/`): all routes are listed in `App.tsx`. Two guard components in `components/guards.tsx` wrap them: `RequireAuth` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
-- **TanStack Router** (`tanstack-router/`): each file in `src/routes/` is a route, and the plugin generates `routeTree.gen.ts` from them. Guards are `beforeLoad` functions that read the user from the router context. When the session changes, `main.tsx` calls `router.invalidate()`, so the guards run again and redirect.
+- **React Router** (`apps/react-router/`): all routes are listed in `App.tsx`. Two guard components in `components/guards.tsx` wrap them: `RequireAuth` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
+- **TanStack Router** (`apps/tanstack-router/`): each file in `src/routes/` is a route, and the plugin generates `routeTree.gen.ts` from them. Guards are `beforeLoad` functions that read the user from the router context. When the session changes, `main.tsx` calls `router.invalidate()`, so the guards run again and redirect.
 
-## Project structure...
+## Project structure
 
 ```
 .
-├── server.js                  # Express server, JWT auth, API routes, serves a front end's dist/
-├── react-router/              # React Router front end (own package.json)
-│   ├── vite.config.ts         # HTTPS certs, /api proxy
-│   └── src/
-│       ├── main.tsx           # Restores session, renders <BrowserRouter>
-│       ├── App.tsx            # All routes, wrapped in guards
-│       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, NotFound
-│       ├── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireGuest)
-│       └── lib/               # Same as tanstack-router/src/lib
-└── tanstack-router/           # TanStack Router front end (own package.json)
-    ├── vite.config.ts         # TanStack Router plugin, HTTPS certs, /api proxy
-    └── src/
-        ├── main.tsx           # Restores session, creates router, renders
-        ├── routeTree.gen.ts   # Generated by the router plugin. Don't edit.
-        ├── routes/            # __root.tsx, index.tsx, login.tsx, register.tsx
-        ├── components/        # AuthForm.tsx
-        └── lib/
-            ├── session.ts     # In-memory access token + current user store
-            ├── api.ts         # fetch wrapper: bearer token, 401 → refresh → retry
-            ├── auth.ts        # login / register / logout / restoreSession
-            └── redirect.ts    # ?redirect= validation
+├── nx.json                        # Nx task defaults: caching, build outputs, continuous dev tasks
+├── package.json                   # Workspace root: npm workspaces, nx, prettier, eslint + plugins
+├── tsconfig.base.json             # Compiler options shared by every project's tsconfig
+├── eslint.config.base.mjs         # Shared ESLint setup; each project's eslint.config.mjs extends it
+├── certs/                         # mkcert certificates (git-ignored), shared by the API and both dev servers
+└── apps/
+    ├── api/                       # Nx project "api"
+    │   └── server.js              # Express server, JWT auth, API routes, serves a front end's dist/
+    ├── react-router/              # Nx project "react-router"
+    │   ├── vite.config.ts         # HTTPS certs, /api proxy
+    │   └── src/
+    │       ├── main.tsx           # Restores session, renders <BrowserRouter>
+    │       ├── App.tsx            # All routes, wrapped in guards
+    │       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, NotFound
+    │       ├── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireGuest)
+    │       └── lib/               # Same as tanstack-router/src/lib
+    └── tanstack-router/           # Nx project "tanstack-router"
+        ├── vite.config.ts         # TanStack Router plugin, HTTPS certs, /api proxy
+        └── src/
+            ├── main.tsx           # Restores session, creates router, renders
+            ├── routeTree.gen.ts   # Generated by the router plugin. Don't edit.
+            ├── routes/            # __root.tsx, index.tsx, login.tsx, register.tsx
+            ├── components/        # AuthForm.tsx
+            └── lib/
+                ├── session.ts     # In-memory access token + current user store
+                ├── api.ts         # fetch wrapper: bearer token, 401 → refresh → retry
+                ├── auth.ts        # login / register / logout / restoreSession
+                └── redirect.ts    # ?redirect= validation
 ```
+
+To add a dependency to one project, run `npm install <pkg> -w apps/<project>` from the root.
 
 ## Development
 
-Formatting and linting are handled by Prettier and ESLint.
+Formatting and linting are handled by Prettier and ESLint. The ESLint plugins are root devDependencies, and each project's `eslint.config.mjs` builds on `eslint.config.base.mjs`. Change shared rules or compiler options there, not in each project.
 
 ```bash
-npm run lint           # ESLint for the server and both front ends
+npm run lint           # ESLint for every project (nx run-many -t lint)
 npm run typecheck      # TypeScript check for both front ends
+npm run graph          # open the Nx project graph
 npm run format         # format all files with Prettier
 npm run format:check   # check formatting without writing
 ```

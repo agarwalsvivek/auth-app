@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
-// Reuse the Express server's mkcert certificates (../certs) so the dev server
+// Reuse the Express server's mkcert certificates (certs/ at the repo root) so the dev server
 // is HTTPS too. The Express server uses HTTPS when these exist, so the proxy
 // target follows the same rule.
-const certDir = path.resolve(import.meta.dirname, "../certs");
+const certDir = path.resolve(import.meta.dirname, "../../certs");
 const keyFile = path.join(certDir, "localhost-key.pem");
 const certFile = path.join(certDir, "localhost.pem");
 const hasCerts = fs.existsSync(keyFile) && fs.existsSync(certFile);
@@ -15,7 +16,8 @@ const apiPort = process.env.API_PORT ?? "3000";
 const apiTarget = `${hasCerts ? "https" : "http"}://localhost:${apiPort}`;
 
 export default defineConfig({
-  plugins: [react()],
+  // The router plugin must come before the React plugin.
+  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react()],
   server: {
     https: hasCerts
       ? { key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile) }

@@ -23,3 +23,7 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# Client build output
+react-router/dist/
+tanstack-router/dist/

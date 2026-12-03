@@ -29,7 +29,17 @@ if (isProd) app.set("trust proxy", 1);
 
 app.use(express.json());
 app.use(cookieParser());
-app.use(express.static(path.join(__dirname, "public")));
+// The React front end's production build. There are two versions of the same
+// UI, one per router; CLIENT picks which one's dist/ to serve. In development,
+// run a Vite dev server instead (npm run dev), which proxies /api here.
+const clients = ["react-router", "tanstack-router"];
+const client = process.env.CLIENT || "react-router";
+if (!clients.includes(client)) {
+  console.error(`CLIENT must be one of: ${clients.join(", ")}`);
+  process.exit(1);
+}
+const clientDist = path.join(__dirname, client, "dist");
+app.use(express.static(clientDist));
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 
@@ -118,6 +128,24 @@ app.post("/api/logout", (req, res) => {
 
 app.get("/api/me", requireAuth, (req, res) => {
   res.json({ username: req.user });
+});
+
+// Unknown API routes get a JSON 404, not the SPA's HTML.
+app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+
+// SPA fallback: any other GET serves index.html so client-side routes like
+// /login work on reload or direct visit.
+const clientIndex = path.join(clientDist, "index.html");
+app.get("/{*splat}", (_req, res) => {
+  if (!fs.existsSync(clientIndex)) {
+    return res
+      .status(503)
+      .type("text")
+      .send(
+        `Client not built. Run \`npm run build\` (builds ${client}/dist), or use \`npm run dev\` for development.`,
+      );
+  }
+  res.sendFile(clientIndex);
 });
 
 // Local HTTPS: use mkcert-generated certs if present (see README). In production,

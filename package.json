@@ -2,10 +2,16 @@
   "name": "auth-app",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
+    "postinstall": "npm --prefix react-router install && npm --prefix tanstack-router install",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm --prefix react-router run dev\"",
+    "dev:tanstack": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm --prefix tanstack-router run dev\"",
+    "dev:api": "node --env-file-if-exists=.env --watch server.js",
+    "build": "npm --prefix react-router run build && npm --prefix tanstack-router run build",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "lint": "eslint .",
+    "lint": "eslint server.js eslint.config.js && npm --prefix react-router run lint && npm --prefix tanstack-router run lint",
+    "typecheck": "npm --prefix react-router run typecheck && npm --prefix tanstack-router run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "start": "node --env-file-if-exists=.env server.js"
@@ -20,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",

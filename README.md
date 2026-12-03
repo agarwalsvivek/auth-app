@@ -1,6 +1,11 @@
 # Sample Auth App
 
-A minimal username/password authentication demo built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`, with a plain HTML/JS front end.
+A minimal username/password authentication demo built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`, with a React + TypeScript front end (Vite).
+
+The front end exists twice, with the same UI and the same `src/lib/` code, so you can compare two routers:
+
+- [`react-router/`](react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
+- [`tanstack-router/`](tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
 
 > **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
 
@@ -11,17 +16,26 @@ A minimal username/password authentication demo built with Express, JSON Web Tok
 ## Getting started
 
 ```bash
-npm install
-npm start
+npm install          # also installs both front ends' dependencies (postinstall)
+npm run dev          # API server (watch mode) + React Router front end
+npm run dev:tanstack # API server (watch mode) + TanStack Router front end
 ```
 
-Then open <http://localhost:3000> (or <https://localhost:3000> if you set up local HTTPS below).
+Then open <http://localhost:5173> (or <https://localhost:5173> if you set up local HTTPS below). Vite proxies `/api` to the Express server on port 3000, so the browser sees a single origin and the refresh cookie works unchanged.
+
+For a production-style run, build the client and let Express serve it:
+
+```bash
+npm run build                   # builds react-router/dist and tanstack-router/dist
+npm start                       # serves react-router/dist and the API on port 3000
+CLIENT=tanstack-router npm start  # serves tanstack-router/dist instead
+```
 
 `npm start` loads variables from a `.env` file if one exists. Copy `.env.example` to `.env` and fill in `JWT_SECRET`.
 
 ### Local HTTPS (optional)
 
-If `certs/localhost.pem` and `certs/localhost-key.pem` exist, the server runs over HTTPS. Otherwise it uses plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
+If `certs/localhost.pem` and `certs/localhost-key.pem` exist, both the Express server and the Vite dev server run over HTTPS. Otherwise they use plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
 
 ```bash
 mkcert -install    # once per machine: trust mkcert's local CA
@@ -40,6 +54,8 @@ On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcer
 | `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
 | `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS                                                              |
 | `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS                                                              |
+| `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
+| `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
 
 Example:
 
@@ -69,17 +85,50 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - JWTs are verified with an explicit `algorithms: ["HS256"]` allow-list, which blocks `alg: none` and algorithm-confusion attacks.
 - The access token is never written to `localStorage`, so an XSS bug can't read it from storage. The refresh cookie is `httpOnly` and `sameSite=strict`.
 - A logged-out user can still use an access token they already hold until it expires (at most 15 minutes). This is the usual trade-off of stateless JWTs.
-- The front end writes the username with `textContent`, never `innerHTML`, to avoid XSS.
+- React escapes rendered text, and the client never uses `dangerouslySetInnerHTML`, to avoid XSS.
+- The client restores the session once, before React renders, and all callers share one in-flight `/api/refresh` request. Because refresh tokens are single-use, two parallel refreshes (for example from React StrictMode running effects twice) would otherwise log the user out.
+- `?redirect=` values on `/login` and `/register` must be same-app paths, which blocks open redirects.
 
-## Project structure
+## Front end
+
+Both front ends have the same routes:
+
+| Path        | Access         | Notes                                                        |
+| ----------- | -------------- | ------------------------------------------------------------ |
+| `/`         | Logged in only | Welcome page; redirects to `/login?redirect=…` if logged out |
+| `/login`    | Logged out     | Redirects to `redirect` (or `/`) once logged in              |
+| `/register` | Logged out     | Same as `/login`                                             |
+
+They differ only in how the routes and redirects are written:
+
+- **React Router** (`react-router/`): all routes are listed in `App.tsx`. Two guard components in `components/guards.tsx` wrap them: `RequireAuth` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
+- **TanStack Router** (`tanstack-router/`): each file in `src/routes/` is a route, and the plugin generates `routeTree.gen.ts` from them. Guards are `beforeLoad` functions that read the user from the router context. When the session changes, `main.tsx` calls `router.invalidate()`, so the guards run again and redirect.
+
+## Project structure...
 
 ```
 .
-├── server.js          # Express server, JWT auth and API routes
-└── public/
-    ├── index.html     # Login / register UI
-    ├── app.js         # Front-end logic (fetch calls, show/hide views)
-    └── style.css      # Styles
+├── server.js                  # Express server, JWT auth, API routes, serves a front end's dist/
+├── react-router/              # React Router front end (own package.json)
+│   ├── vite.config.ts         # HTTPS certs, /api proxy
+│   └── src/
+│       ├── main.tsx           # Restores session, renders <BrowserRouter>
+│       ├── App.tsx            # All routes, wrapped in guards
+│       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, NotFound
+│       ├── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireGuest)
+│       └── lib/               # Same as tanstack-router/src/lib
+└── tanstack-router/           # TanStack Router front end (own package.json)
+    ├── vite.config.ts         # TanStack Router plugin, HTTPS certs, /api proxy
+    └── src/
+        ├── main.tsx           # Restores session, creates router, renders
+        ├── routeTree.gen.ts   # Generated by the router plugin. Don't edit.
+        ├── routes/            # __root.tsx, index.tsx, login.tsx, register.tsx
+        ├── components/        # AuthForm.tsx
+        └── lib/
+            ├── session.ts     # In-memory access token + current user store
+            ├── api.ts         # fetch wrapper: bearer token, 401 → refresh → retry
+            ├── auth.ts        # login / register / logout / restoreSession
+            └── redirect.ts    # ?redirect= validation
 ```
 
 ## Development
@@ -87,7 +136,8 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 Formatting and linting are handled by Prettier and ESLint.
 
 ```bash
-npm run lint           # check code with ESLint
+npm run lint           # ESLint for the server and both front ends
+npm run typecheck      # TypeScript check for both front ends
 npm run format         # format all files with Prettier
 npm run format:check   # check formatting without writing
 ```

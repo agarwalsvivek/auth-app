@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AuthForm } from "../components/AuthForm";
-import { safeRedirect } from "../lib/redirect";
+import { safeRedirect } from "@auth-app/auth-core";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (search): { redirect?: string } => ({ redirect: safeRedirect(search.redirect) }),

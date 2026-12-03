@@ -21,9 +21,7 @@ async function doRefresh(): Promise<boolean> {
       setSession(null);
       return false;
     }
-    const sess = (await res.json()) as SessionResponse;
-    console.log("sess react router...", sess);
-    setSession(sess);
+    setSession((await res.json()) as SessionResponse);
     return true;
   } catch {
     setSession(null);

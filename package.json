@@ -4,7 +4,8 @@
   "private": true,
   "description": "",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "libs/*"
   ],
   "scripts": {
     "dev": "nx run react-router:dev",

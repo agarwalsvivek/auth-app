@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
-import type { AuthContext } from "../lib/auth";
+import type { AuthContext } from "@auth-app/auth-core";
 
 interface RouterContext {
   auth: AuthContext;

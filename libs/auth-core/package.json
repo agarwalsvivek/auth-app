@@ -1,0 +1,28 @@
+{
+  "name": "@auth-app/auth-core",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Router-agnostic auth code shared by both front ends: session store, API client, login/logout, redirect validation and base styles.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/index.css"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "typescript": "~6.0.3"
+  },
+  "nx": {
+    "name": "auth-core"
+  }
+}

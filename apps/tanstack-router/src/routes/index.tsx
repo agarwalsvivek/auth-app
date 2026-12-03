@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { logout } from "../lib/auth";
-import { useUser } from "../lib/session";
+import { logout, useUser } from "@auth-app/auth-core";
 
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context, location }) => {

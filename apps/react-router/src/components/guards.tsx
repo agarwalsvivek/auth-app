@@ -1,6 +1,5 @@
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router";
-import { useUser } from "../lib/session";
-import { safeRedirect } from "../lib/redirect";
+import { useUser, safeRedirect } from "@auth-app/auth-core";
 
 /**
  * Logged-in users only. Anyone else goes to /login?redirect=<this page>.

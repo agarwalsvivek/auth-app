@@ -2,8 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
-import { restoreSession } from "./lib/auth";
-import "./index.css";
+import { restoreSession } from "@auth-app/auth-core";
+import "@auth-app/auth-core/styles.css";
 
 // Restore the session once, outside React, before the first render. Doing it
 // in an effect would run twice under StrictMode, and the second call would

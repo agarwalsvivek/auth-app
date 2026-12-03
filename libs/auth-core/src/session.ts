@@ -12,8 +12,9 @@ export interface SessionResponse {
 
 // The access token lives only in module memory (never localStorage), so XSS
 // can't read it from storage. It's restored on page load via the httpOnly
-// refresh cookie. Kept outside React state so the router's beforeLoad guards
-// can read the current user synchronously.
+// refresh cookie. Kept outside React state so non-React code (the api helper,
+// TanStack Router's beforeLoad guards) can read it synchronously; components
+// read the user with useUser().
 let accessToken: string | null = null;
 let user: User | null = null;
 const listeners = new Set<() => void>();

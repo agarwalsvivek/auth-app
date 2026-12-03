@@ -27,7 +27,7 @@ export function restoreSession(): Promise<boolean> {
   return refresh();
 }
 
-/** Passed to the router as context so route guards can check the user. */
+/** Passed to TanStack Router as context so route guards can check the user. */
 export interface AuthContext {
   readonly user: User | null;
 }

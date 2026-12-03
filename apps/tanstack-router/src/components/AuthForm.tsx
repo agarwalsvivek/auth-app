@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { login, register } from "../lib/auth";
+import { login, register } from "@auth-app/auth-core";
 
 interface AuthFormProps {
   mode: "login" | "register";

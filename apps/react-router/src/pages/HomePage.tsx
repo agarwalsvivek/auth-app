@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { logout } from "../lib/auth";
-import { useUser } from "../lib/session";
+import { logout, useUser } from "@auth-app/auth-core";
 
 export function HomePage() {
   const user = useUser();

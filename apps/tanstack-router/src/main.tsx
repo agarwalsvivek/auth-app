@@ -2,9 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
-import { auth, restoreSession } from "./lib/auth";
-import { subscribe } from "./lib/session";
-import "./index.css";
+import { auth, restoreSession, subscribe } from "@auth-app/auth-core";
+import "@auth-app/auth-core/styles.css";
 
 const router = createRouter({
   routeTree,

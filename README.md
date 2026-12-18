@@ -1,13 +1,16 @@
 # Sample Auth App
 
-A minimal username/password authentication demo in TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`, with a React front end (Vite).
+A minimal username/password authentication demo with a React front end (Vite) and a choice of two APIs:
+
+- [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`. This is the default.
+- [`apps/api-java/`](apps/api-java/): Java, built with Spring Boot. See [Java API](#java-api).
 
 The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
 
 - [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
 - [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
 
-The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five projects: `api-node` (the Express server in `apps/api-node/`), `api-java` (a [Spring Boot version](#java-api) of it in `apps/api-java/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
+The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five projects: `api-node` (the Express server in `apps/api-node/`), `api-java` (a [Spring Boot version](#java-api) of it in `apps/api-java/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts (for `api-java`, its Gradle tasks) and caches `build`, `lint` and `typecheck`.
 
 > **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
 
@@ -20,10 +23,12 @@ The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five p
 
 ```bash
 npm install          # installs every project's dependencies (one root lockfile)
-npm run dev          # API server (watch mode) + React Router front end
-npm run dev:tanstack # API server (watch mode) + TanStack Router front end
-npm run dev:api      # API server only
+npm run dev          # Node API (watch mode) + React Router front end
+npm run dev:tanstack # Node API (watch mode) + TanStack Router front end
+npm run dev:api      # Node API only
 ```
+
+To use the Java API instead, run the commands in [Java API](#java-api).
 
 Each front end's `dev` task depends on `api-node:dev`, so Nx starts the API first. You can also run tasks directly, for example `npx nx dev tanstack-router` or `npx nx build react-router`.
 
@@ -32,7 +37,7 @@ Then open <http://localhost:5173> (or <https://localhost:5173> if you set up loc
 For a production-style run, build the client and let Express serve it:
 
 ```bash
-npm run build                     # builds apps/react-router/dist and apps/tanstack-router/dist
+npm run build                     # builds both front ends' dist/ folders, and builds and tests the Java API
 npm start                         # builds both clients if needed, then serves apps/react-router/dist and the API on port 3000
 CLIENT=tanstack-router npm start  # serves apps/tanstack-router/dist instead
 ```
@@ -53,15 +58,18 @@ On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcer
 
 ### Environment variables
 
-| Variable     | Default                   | Purpose                                                                                      |
-| ------------ | ------------------------- | -------------------------------------------------------------------------------------------- |
-| `PORT`       | `3000`                    | Port the server listens on                                                                   |
-| `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**          |
-| `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
-| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
-| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
-| `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
-| `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
+These are for `api-node` and the Vite dev servers. [Java API](#java-api) covers the ones `api-java` reads.
+
+| Variable     | Default                   | Purpose                                                                                                    |
+| ------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PORT`       | `3000`                    | Port the server listens on                                                                                 |
+| `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**                        |
+| `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy               |
+| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
+| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
+| `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                              |
+| `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)                    |
+| `API_TARGET` | —                         | Full URL the Vite dev server proxies `/api` to, instead of using `API_PORT`. The `dev-java` scripts set it |
 
 Example:
 
@@ -80,6 +88,8 @@ npm run dev:api-java      # Java API only
 ```
 
 The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds. Restart the command after changing Java code.
+
+New to Spring? [`apps/api-java/README.md`](apps/api-java/README.md) explains what each file does, compares the refresh tokens and rate limits with `api-node`, and links to the Spring docs.
 
 It differs from `api-node` in these ways:
 
@@ -110,7 +120,7 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - Passwords are hashed with bcrypt (cost factor 10).
 - Login returns the same error for an unknown user and a wrong password, and runs bcrypt in both cases so they take about the same time. This keeps usernames from being enumerated through login. Registration still reveals whether a username is taken (`409`), but it is rate limited.
 - Login allows 10 failed attempts per 15 minutes, and registration allows 10 attempts per hour. Past the limit, the API returns `429` with a `Retry-After` header. Limits are per client IP, and the counts are kept in memory, so they reset when the server restarts.
-- With `NODE_ENV=production`, the client IP comes from the `X-Forwarded-For` header set by the reverse proxy. Don't expose the server directly in that mode: clients could fake the header and get around the limits.
+- In `api-node` with `NODE_ENV=production`, the client IP comes from the `X-Forwarded-For` header set by the reverse proxy. Don't expose the server directly in that mode: clients could fake the header and get around the limits.
 - JWTs are verified with an explicit `algorithms: ["HS256"]` allow-list, which blocks `alg: none` and algorithm-confusion attacks.
 - The access token is never written to `localStorage`, so an XSS bug can't read it from storage. The refresh cookie is `httpOnly` and `sameSite=strict`.
 - A logged-out user can still use an access token they already hold until it expires (at most 15 minutes). This is the usual trade-off of stateless JWTs.
@@ -173,11 +183,11 @@ They differ only in how the routes and redirects are written:
             └── components/        # AuthForm.tsx
 ```
 
-To add a dependency to one project, run `npm install <pkg> -w apps/<project>` from the root.
+To add a dependency to one project, run `npm install <pkg> -w apps/<project>` from the root. For `api-java`, add it to `dependencies` in `apps/api-java/build.gradle` instead.
 
 `auth-core` has no build step: its `package.json` exports point at the TypeScript source, which each app's Vite and `tsc` compile directly, so edits hot-reload in both apps. It must not import from either router, so both apps can use it. Router-specific code, such as `AuthForm`'s links, stays in the apps.
 
-The API has no build step either: Node runs `server.ts` directly by stripping its types. Node doesn't check them, so run `npm run typecheck` for that. Syntax that Node can't strip, such as enums, is a type error (`erasableSyntaxOnly`).
+`api-node` has no build step either: Node runs `server.ts` directly by stripping its types. Node doesn't check them, so run `npm run typecheck` for that. Syntax that Node can't strip, such as enums, is a type error (`erasableSyntaxOnly`).
 
 ## Development
 
@@ -190,5 +200,7 @@ npm run graph          # open the Nx project graph
 npm run format         # format all files with Prettier
 npm run format:check   # check formatting without writing
 ```
+
+These don't cover the Java code. To compile it and run its tests, use `npx nx build api-java`.
 
 In VS Code, install the recommended **Prettier** and **ESLint** extensions (see `.vscode/extensions.json`). Files then format and auto-fix lint issues on save.

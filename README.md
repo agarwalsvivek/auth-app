@@ -1,6 +1,6 @@
 # Sample Auth App
 
-A minimal username/password authentication demo built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`, with a React + TypeScript front end (Vite).
+A minimal username/password authentication demo in TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`, with a React front end (Vite).
 
 The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
 
@@ -13,7 +13,7 @@ The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has four p
 
 ## Requirements
 
-- Node.js 22.9 or later (`npm start` uses `--env-file-if-exists`)
+- Node.js 22.18 or later, or 23.6 or later on version 23 (the API's `server.ts` runs directly, using Node's built-in type stripping)
 
 ## Getting started
 
@@ -129,7 +129,7 @@ They differ only in how the routes and redirects are written:
 │           └── index.css          # Base styles: import "@auth-app/auth-core/styles.css"
 └── apps/
     ├── api/                       # Nx project "api"
-    │   └── server.js              # Express server, JWT auth, API routes, serves a front end's dist/
+    │   └── server.ts              # Express server, JWT auth, API routes, serves a front end's dist/
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/
@@ -150,13 +150,15 @@ To add a dependency to one project, run `npm install <pkg> -w apps/<project>` fr
 
 `auth-core` has no build step: its `package.json` exports point at the TypeScript source, which each app's Vite and `tsc` compile directly, so edits hot-reload in both apps. It must not import from either router, so both apps can use it. Router-specific code, such as `AuthForm`'s links, stays in the apps.
 
+The API has no build step either: Node runs `server.ts` directly by stripping its types. Node doesn't check them, so run `npm run typecheck` for that. Syntax that Node can't strip, such as enums, is a type error (`erasableSyntaxOnly`).
+
 ## Development
 
 Formatting and linting are handled by Prettier and ESLint. The ESLint plugins are root devDependencies, and each project's `eslint.config.mjs` builds on `eslint.config.base.mjs`. Change shared rules or compiler options there, not in each project.
 
 ```bash
 npm run lint           # ESLint for every project (nx run-many -t lint)
-npm run typecheck      # TypeScript check for both front ends
+npm run typecheck      # TypeScript check for every project (nx run-many -t typecheck)
 npm run graph          # open the Nx project graph
 npm run format         # format all files with Prettier
 npm run format:check   # check formatting without writing

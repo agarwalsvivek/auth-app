@@ -10,8 +10,6 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import prettier from "eslint-config-prettier";
 
-export { globals };
-
 /**
  * Wraps a project's configs with the shared ignores and recommended rules, and
  * puts eslint-config-prettier last so it can turn off rules that clash with
@@ -40,6 +38,15 @@ export const reactApp = [
   },
   {
     files: ["vite.config.ts"],
+    languageOptions: { globals: globals.node },
+  },
+];
+
+/** TypeScript rules for a Node project. */
+export const nodeApp = [
+  ...tseslint.configs.recommended,
+  {
+    files: ["**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 ];

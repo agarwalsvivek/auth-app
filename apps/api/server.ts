@@ -1,11 +1,22 @@
-const express = require("express");
-const cookieParser = require("cookie-parser");
-const jwt = require("jsonwebtoken");
-const bcrypt = require("bcryptjs");
-const crypto = require("crypto");
-const path = require("path");
-const fs = require("fs");
-const https = require("https");
+import express, {
+  type CookieOptions,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
+import cookieParser from "cookie-parser";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import path from "path";
+import fs from "fs";
+import https from "https";
+
+declare module "express-serve-static-core" {
+  interface Request {
+    user?: string; // username, set by requireAuth
+  }
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -21,8 +32,8 @@ const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 const REFRESH_COOKIE = "refresh_token";
 
 // In-memory stores. Both reset on restart.
-const users = new Map(); // username -> { passwordHash }
-const refreshTokens = new Map(); // sha256(token) -> { username, expiresAt }
+const users = new Map<string, { passwordHash: string }>(); // keyed by username
+const refreshTokens = new Map<string, { username: string; expiresAt: number }>(); // keyed by sha256(token)
 
 // Behind a TLS-terminating proxy in production, so req.secure reflects X-Forwarded-Proto.
 if (isProd) app.set("trust proxy", 1);
@@ -39,21 +50,37 @@ if (!clients.includes(client)) {
   process.exit(1);
 }
 // The front ends are sibling projects in apps/; certs/ is at the repo root.
-const appsDir = path.join(__dirname, "..");
+const appsDir = path.join(import.meta.dirname, "..");
 const rootDir = path.join(appsDir, "..");
 const clientDist = path.join(appsDir, client, "dist");
 app.use(express.static(clientDist));
 
-const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 
-const refreshCookieOptions = {
+const refreshCookieOptions: CookieOptions = {
   httpOnly: true,
   secure: isProd,
   sameSite: "strict",
   path: "/api", // only sent to API routes
 };
 
-function signAccessToken(username) {
+// Express types req.body as `any`, so the compiler can't check it. Anything that
+// isn't a string becomes "", which the routes treat as missing.
+function readCredentials(body: unknown): { username: string; password: string } {
+  const { username, password } = (body ?? {}) as Record<string, unknown>;
+  return {
+    username: typeof username === "string" ? username : "",
+    password: typeof password === "string" ? password : "",
+  };
+}
+
+// cookie-parser turns "j:{...}" cookie values into objects, so check the type.
+function readRefreshToken(req: Request): string | undefined {
+  const token: unknown = req.cookies[REFRESH_COOKIE];
+  return typeof token === "string" ? token : undefined;
+}
+
+function signAccessToken(username: string) {
   return jwt.sign({ sub: username }, JWT_SECRET, {
     algorithm: "HS256",
     expiresIn: ACCESS_TOKEN_TTL,
@@ -61,7 +88,7 @@ function signAccessToken(username) {
 }
 
 // Issues a new access token and a new refresh token (set as an httpOnly cookie).
-function issueTokens(res, username) {
+function issueTokens(res: Response, username: string) {
   const refreshToken = crypto.randomBytes(32).toString("hex");
   refreshTokens.set(hashToken(refreshToken), {
     username,
@@ -74,11 +101,12 @@ function issueTokens(res, username) {
   return { username, accessToken: signAccessToken(username) };
 }
 
-function requireAuth(req, res, next) {
+function requireAuth(req: Request, res: Response, next: NextFunction) {
   const [scheme, token] = (req.get("Authorization") || "").split(" ");
   if (scheme !== "Bearer" || !token) return res.status(401).json({ error: "Not logged in" });
   try {
     const payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    if (typeof payload === "string" || !payload.sub) throw new Error("Token has no subject");
     req.user = payload.sub;
     next();
   } catch {
@@ -87,7 +115,7 @@ function requireAuth(req, res, next) {
 }
 
 app.post("/api/register", async (req, res) => {
-  const { username, password } = req.body || {};
+  const { username, password } = readCredentials(req.body);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
   if (password.length < 8)
@@ -99,10 +127,10 @@ app.post("/api/register", async (req, res) => {
 });
 
 app.post("/api/login", async (req, res) => {
-  const { username, password } = req.body || {};
+  const { username, password } = readCredentials(req.body);
   const user = users.get(username);
   // Same error for unknown user / wrong password to avoid leaking which usernames exist.
-  if (!user || !(await bcrypt.compare(password || "", user.passwordHash))) {
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return res.status(401).json({ error: "Invalid username or password" });
   }
   res.json(issueTokens(res, username));
@@ -111,7 +139,7 @@ app.post("/api/login", async (req, res) => {
 // Exchanges a valid refresh token for a new access token. The refresh token is
 // single-use: it is deleted and replaced (rotation).
 app.post("/api/refresh", (req, res) => {
-  const token = req.cookies[REFRESH_COOKIE];
+  const token = readRefreshToken(req);
   const key = token && hashToken(token);
   const entry = key && refreshTokens.get(key);
   if (key) refreshTokens.delete(key);
@@ -123,7 +151,7 @@ app.post("/api/refresh", (req, res) => {
 });
 
 app.post("/api/logout", (req, res) => {
-  const token = req.cookies[REFRESH_COOKIE];
+  const token = readRefreshToken(req);
   if (token) refreshTokens.delete(hashToken(token));
   res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
   res.json({ ok: true });

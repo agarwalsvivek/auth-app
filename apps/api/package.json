@@ -2,11 +2,12 @@
   "name": "api",
   "private": true,
   "version": "1.0.0",
-  "main": "server.js",
-  "type": "commonjs",
+  "main": "server.ts",
+  "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env --watch server.js",
-    "start": "node --env-file-if-exists=../../.env server.js",
+    "dev": "node --env-file-if-exists=../../.env --watch server.ts",
+    "start": "node --env-file-if-exists=../../.env server.ts",
+    "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -29,5 +30,12 @@
         ]
       }
     }
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
   }
 }

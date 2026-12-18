@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // Node runs server.ts directly by stripping its types, so syntax that needs
+    // compiling (enums, namespaces, parameter properties) must be an error.
+    "erasableSyntaxOnly": true
+  },
+  "include": ["**/*.ts"]
+}

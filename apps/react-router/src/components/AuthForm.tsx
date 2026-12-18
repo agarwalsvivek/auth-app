@@ -48,7 +48,7 @@ export function AuthForm({ mode, redirectTo }: AuthFormProps) {
             name="password"
             type="password"
             required
-            minLength={8}
+            minLength={5}
             autoComplete={isLogin ? "current-password" : "new-password"}
           />
         </label>

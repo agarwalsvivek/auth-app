@@ -139,10 +139,11 @@ const registerLimiter = rateLimit({
 
 app.post("/api/register", registerLimiter, async (req, res) => {
   const { username, password } = readCredentials(req.body);
+  console.log(`user: ${username}, pass: ${password}`);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
-  if (password.length < 8)
-    return res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (password.length < 5)
+    return res.status(400).json({ error: "Password must be at least 5 characters" });
 
   // Check the username only after hashing. With no await between the check and the
   // set, two simultaneous sign-ups can't both see the username as free.

@@ -4,6 +4,7 @@ import express, {
   type Request,
   type Response,
 } from "express";
+import { rateLimit } from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -30,6 +31,10 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-me";
 const ACCESS_TOKEN_TTL = "15m";
 const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 const REFRESH_COOKIE = "refresh_token";
+const BCRYPT_ROUNDS = 10;
+// Login compares against this when the username is unknown, so that it takes as
+// long as it does for a known one.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
 
 // In-memory stores. Both reset on restart.
 const users = new Map<string, { passwordHash: string }>(); // keyed by username
@@ -114,23 +119,46 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 }
 
-app.post("/api/register", async (req, res) => {
+// Limits are per client IP and kept in memory, so they reset on restart. They run
+// before the route, so a blocked request does no bcrypt work.
+const loginLimiter = rateLimit({
+  windowMs: 1000 * 60 * 15, // 15 minutes
+  limit: 10,
+  skipSuccessfulRequests: true, // only failed logins count
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many failed logins. Try again later." },
+});
+const registerLimiter = rateLimit({
+  windowMs: 1000 * 60 * 60, // 1 hour
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many sign-up attempts. Try again later." },
+});
+
+app.post("/api/register", registerLimiter, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
   if (password.length < 8)
     return res.status(400).json({ error: "Password must be at least 8 characters" });
-  if (users.has(username)) return res.status(409).json({ error: "Username already taken" });
 
-  users.set(username, { passwordHash: await bcrypt.hash(password, 10) });
+  // Check the username only after hashing. With no await between the check and the
+  // set, two simultaneous sign-ups can't both see the username as free.
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  if (users.has(username)) return res.status(409).json({ error: "Username already taken" });
+  users.set(username, { passwordHash });
   res.status(201).json(issueTokens(res, username));
 });
 
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", loginLimiter, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   const user = users.get(username);
-  // Same error for unknown user / wrong password to avoid leaking which usernames exist.
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+  // Same error and same bcrypt work for unknown user / wrong password, to avoid
+  // leaking which usernames exist.
+  const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
     return res.status(401).json({ error: "Invalid username or password" });
   }
   res.json(issueTokens(res, username));

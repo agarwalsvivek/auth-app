@@ -75,18 +75,20 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - **Access token:** a JWT signed with HS256 that expires after 15 minutes. It is returned in the response body and sent as `Authorization: Bearer <token>`. The front end keeps it in memory only.
 - **Refresh token:** a random opaque value in the `refresh_token` cookie (`httpOnly`, `sameSite=strict`, `path=/api`). It lasts 7 days. Only its SHA-256 hash is stored on the server. Each refresh replaces it with a new one, and logout revokes it.
 
-| Method | Path            | Body                     | Responses                                                                                            |
-| ------ | --------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 8 chars · `409` username taken |
-| POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `401` invalid username or password                               |
-| POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked       |
-| POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                     |
-| GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                |
+| Method | Path            | Body                     | Responses                                                                                                                      |
+| ------ | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 8 chars · `409` username taken · `429` too many attempts |
+| POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `401` invalid username or password · `429` too many failed logins                          |
+| POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                 |
+| POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                               |
+| GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                          |
 
 ## Security notes
 
 - Passwords are hashed with bcrypt (cost factor 10).
-- Login returns the same error for an unknown user and a wrong password, so usernames can't be enumerated through it.
+- Login returns the same error for an unknown user and a wrong password, and runs bcrypt in both cases so they take about the same time. This keeps usernames from being enumerated through login. Registration still reveals whether a username is taken (`409`), but it is rate limited.
+- Login allows 10 failed attempts per 15 minutes, and registration allows 10 attempts per hour. Past the limit, the API returns `429` with a `Retry-After` header. Limits are per client IP, and the counts are kept in memory, so they reset when the server restarts.
+- With `NODE_ENV=production`, the client IP comes from the `X-Forwarded-For` header set by the reverse proxy. Don't expose the server directly in that mode: clients could fake the header and get around the limits.
 - JWTs are verified with an explicit `algorithms: ["HS256"]` allow-list, which blocks `alg: none` and algorithm-confusion attacks.
 - The access token is never written to `localStorage`, so an XSS bug can't read it from storage. The refresh cookie is `httpOnly` and `sameSite=strict`.
 - A logged-out user can still use an access token they already hold until it expires (at most 15 minutes). This is the usual trade-off of stateless JWTs.

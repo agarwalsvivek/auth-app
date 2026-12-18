@@ -17,11 +17,15 @@
     "graph": "nx graph",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "start": "nx run api-node:start"
+    "start": "nx run api-node:start",
+    "dev:java": "nx run react-router:dev-java",
+    "dev:java:tanstack": "nx run tanstack-router:dev-java",
+    "dev:api-java": "nx run api-java:bootRun"
   },
   "keywords": [],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@nx/gradle": "^24.1.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-react-hooks": "^7.1.1",

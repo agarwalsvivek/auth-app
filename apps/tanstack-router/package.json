@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev-java": "API_TARGET=http://localhost:3001 vite",
     "build": "vite build && tsc -b",
     "preview": "vite preview",
     "typecheck": "tsc -b",
@@ -36,6 +37,17 @@
               "api-node"
             ],
             "target": "dev"
+          }
+        ]
+      },
+      "dev-java": {
+        "continuous": true,
+        "dependsOn": [
+          {
+            "projects": [
+              "api-java"
+            ],
+            "target": "bootRun"
           }
         ]
       }

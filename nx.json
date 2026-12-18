@@ -3,7 +3,7 @@
   "namedInputs": {
     "default": ["{projectRoot}/**/*", "sharedGlobals"],
     "sharedGlobals": ["{workspaceRoot}/tsconfig.base.json"],
-    "production": ["default", "!{projectRoot}/eslint.config.mjs"]
+    "production": ["default", "!{projectRoot}/eslint.config.mjs", "!{projectRoot}/src/test/**/*"]
   },
   "targetDefaults": {
     "build": {
@@ -26,5 +26,15 @@
       "continuous": true
     }
   },
-  "analytics": false
+  "analytics": false,
+  "plugins": [
+    {
+      "plugin": "@nx/gradle",
+      "options": {
+        "testTargetName": "test",
+        "classesTargetName": "classes",
+        "buildTargetName": "build"
+      }
+    }
+  ]
 }

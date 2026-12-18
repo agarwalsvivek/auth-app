@@ -139,7 +139,6 @@ const registerLimiter = rateLimit({
 
 app.post("/api/register", registerLimiter, async (req, res) => {
   const { username, password } = readCredentials(req.body);
-  console.log(`user: ${username}, pass: ${password}`);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
   if (password.length < 5)

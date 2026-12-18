@@ -3,3 +3,5 @@ package-lock.json
 dist
 .nx
 apps/tanstack-router/src/routeTree.gen.ts
+apps/api-java/build
+apps/api-java/HELP.md

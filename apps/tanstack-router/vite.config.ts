@@ -13,7 +13,8 @@ const certFile = path.join(certDir, "localhost.pem");
 const hasCerts = fs.existsSync(keyFile) && fs.existsSync(certFile);
 
 const apiPort = process.env.API_PORT ?? "3000";
-const apiTarget = `${hasCerts ? "https" : "http"}://localhost:${apiPort}`;
+// API_TARGET points at an API that doesn't follow that rule, such as api-java (always HTTP).
+const apiTarget = process.env.API_TARGET ?? `${hasCerts ? "https" : "http"}://localhost:${apiPort}`;
 
 export default defineConfig({
   // The router plugin must come before the React plugin.

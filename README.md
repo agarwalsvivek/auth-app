@@ -7,13 +7,14 @@ The front end exists twice, with the same UI, so you can compare two routers. Bo
 - [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
 - [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
 
-The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has four projects: `api-node` (the Express server in `apps/api-node/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
+The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five projects: `api-node` (the Express server in `apps/api-node/`), `api-java` (a [Spring Boot version](#java-api) of it in `apps/api-java/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
 
 > **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
 
 ## Requirements
 
 - Node.js 22.18 or later, or 23.6 or later on version 23 (the API's `server.ts` runs directly, using Node's built-in type stripping)
+- JDK 21. Every `npm run` command that uses Nx needs it, even if you only use the Node API, because Nx reads the Java project through Gradle. Gradle itself is downloaded on first use.
 
 ## Getting started
 
@@ -68,6 +69,27 @@ Example:
 JWT_SECRET="$(openssl rand -hex 32)" PORT=8080 npm start
 ```
 
+## Java API
+
+`apps/api-java/` is a Spring Boot version of `api-node` with the same endpoints, so either front end can run on it:
+
+```bash
+npm run dev:java          # Java API + React Router front end
+npm run dev:java:tanstack # Java API + TanStack Router front end
+npm run dev:api-java      # Java API only
+```
+
+The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds. Restart the command after changing Java code.
+
+It differs from `api-node` in these ways:
+
+- It listens on port 3001 and always uses plain HTTP, even if you set up local HTTPS. To change the port, set `SERVER_PORT` and update the `dev-java` script in each front end's `package.json`.
+- It serves only the API. `npm start` still runs `api-node`.
+- It reads `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
+- It rejects passwords longer than 72 bytes with a `400`, because bcrypt can't hash them.
+- It accepts an access token for up to 60 seconds after it expires, to allow for clock differences.
+- It doesn't read `X-Forwarded-For`. Behind a reverse proxy, all clients would share one rate limit, so configure that before deploying it.
+
 ## API
 
 All endpoints accept and return JSON. Authentication uses two tokens:
@@ -77,7 +99,7 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 
 | Method | Path            | Body                     | Responses                                                                                                                      |
 | ------ | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 8 chars · `409` username taken · `429` too many attempts |
+| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 5 chars · `409` username taken · `429` too many attempts |
 | POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `401` invalid username or password · `429` too many failed logins                          |
 | POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                 |
 | POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                               |
@@ -132,6 +154,9 @@ They differ only in how the routes and redirects are written:
 └── apps/
     ├── api-node/                  # Nx project "api-node"
     │   └── server.ts              # Express server, JWT auth, API routes, serves a front end's dist/
+    ├── api-java/                  # Nx project "api-java", built with Gradle
+    │   ├── build.gradle           # Plugins and dependencies
+    │   └── src/main/java/         # AuthController, token services, rate limiter
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/

@@ -10,14 +10,14 @@
   "scripts": {
     "dev": "nx run react-router:dev",
     "dev:tanstack": "nx run tanstack-router:dev",
-    "dev:api": "nx run api:dev",
+    "dev:api": "nx run api-node:dev",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint",
     "typecheck": "nx run-many -t typecheck",
     "graph": "nx graph",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "start": "nx run api:start"
+    "start": "nx run api-node:start"
   },
   "keywords": [],
   "devDependencies": {

@@ -1,5 +1,5 @@
 {
-  "name": "api",
+  "name": "api-node",
   "private": true,
   "version": "1.0.0",
   "main": "server.ts",

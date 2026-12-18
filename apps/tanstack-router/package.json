@@ -33,7 +33,7 @@
         "dependsOn": [
           {
             "projects": [
-              "api"
+              "api-node"
             ],
             "target": "dev"
           }

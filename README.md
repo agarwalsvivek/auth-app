@@ -7,7 +7,7 @@ The front end exists twice, with the same UI, so you can compare two routers. Bo
 - [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
 - [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
 
-The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has four projects: `api` (the Express server in `apps/api/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
+The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has four projects: `api-node` (the Express server in `apps/api-node/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts as tasks and caches `build`, `lint` and `typecheck`.
 
 > **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
 
@@ -24,7 +24,7 @@ npm run dev:tanstack # API server (watch mode) + TanStack Router front end
 npm run dev:api      # API server only
 ```
 
-Each front end's `dev` task depends on `api:dev`, so Nx starts the API first. You can also run tasks directly, for example `npx nx dev tanstack-router` or `npx nx build react-router`.
+Each front end's `dev` task depends on `api-node:dev`, so Nx starts the API first. You can also run tasks directly, for example `npx nx dev tanstack-router` or `npx nx build react-router`.
 
 Then open <http://localhost:5173> (or <https://localhost:5173> if you set up local HTTPS below). Vite proxies `/api` to the Express server on port 3000, so the browser sees a single origin and the refresh cookie works unchanged.
 
@@ -57,8 +57,8 @@ On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcer
 | `PORT`       | `3000`                    | Port the server listens on                                                                   |
 | `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**          |
 | `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
-| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api/`)               |
-| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api/`)               |
+| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
+| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
 | `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
 | `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
 
@@ -130,7 +130,7 @@ They differ only in how the routes and redirects are written:
 │           ├── redirect.ts        # ?redirect= validation
 │           └── index.css          # Base styles: import "@auth-app/auth-core/styles.css"
 └── apps/
-    ├── api/                       # Nx project "api"
+    ├── api-node/                  # Nx project "api-node"
     │   └── server.ts              # Express server, JWT auth, API routes, serves a front end's dist/
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy

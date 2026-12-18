@@ -1,6 +1,6 @@
 {
   // Shared by every project. Each front end's tsconfig.app.json (browser code)
-  // and tsconfig.node.json (vite.config.ts), and the tsconfig.json in apps/api
+  // and tsconfig.node.json (vite.config.ts), and the tsconfig.json in apps/api-node
   // and libs/auth-core, extend this and add their own target, lib, types and
   // include.
   "compilerOptions": {

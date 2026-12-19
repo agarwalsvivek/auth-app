@@ -36,13 +36,15 @@ public class AuthController {
 	private final String dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 
 	private final UserStore users;
+	private final Roles roles;
 	private final TokenService tokenService;
 	private final RefreshTokenService refreshTokenService;
 	private final boolean secureCookies;
 
-	AuthController(UserStore users, TokenService tokenService, RefreshTokenService refreshTokenService,
-			@Value("${NODE_ENV:}") String nodeEnv) {
+	AuthController(UserStore users, Roles roles, TokenService tokenService,
+			RefreshTokenService refreshTokenService, @Value("${NODE_ENV:}") String nodeEnv) {
 		this.users = users;
+		this.roles = roles;
 		this.tokenService = tokenService;
 		this.refreshTokenService = refreshTokenService;
 		// Same .env setting as api-node: production runs behind HTTPS.
@@ -54,7 +56,7 @@ public class AuthController {
 	@ApiResponse(responseCode = "400", description = "Missing or invalid username or password")
 	@ApiResponse(responseCode = "409", description = "Username already taken")
 	@ApiResponse(responseCode = "429", description = "Too many sign-up attempts")
-	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body,
+	ResponseEntity<Map<String, Object>> register(@RequestBody(required = false) JsonNode body,
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String oldToken) {
 		String username = readString(body, "username");
 		String password = readString(body, "password");
@@ -82,7 +84,7 @@ public class AuthController {
 	@ApiResponse(responseCode = "200", description = "Logged in")
 	@ApiResponse(responseCode = "401", description = "Invalid username or password")
 	@ApiResponse(responseCode = "429", description = "Too many failed logins")
-	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body,
+	ResponseEntity<Map<String, Object>> login(@RequestBody(required = false) JsonNode body,
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String oldToken) {
 		String password = readString(body, "password");
 
@@ -102,7 +104,7 @@ public class AuthController {
 	@PostMapping("/refresh")
 	@ApiResponse(responseCode = "200", description = "New tokens")
 	@ApiResponse(responseCode = "401", description = "Not logged in")
-	ResponseEntity<Map<String, String>> refresh(
+	ResponseEntity<Map<String, Object>> refresh(
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
 		return refreshTokenService.consume(refreshToken)
 			.flatMap(users::find) // empty if deleted since
@@ -113,12 +115,13 @@ public class AuthController {
 	}
 
 	@GetMapping("/me")
-	@RequireRole(Role.user)
+	@RequireAuth
 	@SecurityRequirement(name = "bearer")
 	@ApiResponse(responseCode = "200", description = "The logged-in user")
 	@ApiResponse(responseCode = "401", description = "Not logged in")
-	Map<String, String> me(@Parameter(hidden = true) @RequestAttribute UserStore.User user) {
-		return Map.of("username", user.username(), "role", user.role().name());
+	Map<String, Object> me(@Parameter(hidden = true) @RequestAttribute UserStore.User user) {
+		return Map.of("username", user.username(), "role", user.role(), "permissions",
+				roles.permissionsOf(user.role()));
 	}
 
 	@PostMapping("/logout")
@@ -136,14 +139,15 @@ public class AuthController {
 		return body == null ? "" : body.path(field).stringValue("");
 	}
 
-	// The access token goes in the body, the refresh token in a cookie that
-	// JavaScript can't read.
-	private ResponseEntity<Map<String, String>> issueTokens(HttpStatus status, UserStore.User user) {
+	// The access token goes in the body, the refresh token in a cookie that JavaScript
+	// can't read. The UI decides what to show by the permissions. The role is only for
+	// display.
+	private ResponseEntity<Map<String, Object>> issueTokens(HttpStatus status, UserStore.User user) {
 		String refreshToken = refreshTokenService.create(user.id());
 		return ResponseEntity.status(status)
 			.header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken, RefreshTokenService.TTL))
-			.body(Map.of("username", user.username(), "role", user.role().name(), "accessToken",
-					tokenService.createAccessToken(user.id())));
+			.body(Map.of("username", user.username(), "role", user.role(), "permissions",
+					roles.permissionsOf(user.role()), "accessToken", tokenService.createAccessToken(user.id())));
 	}
 
 	private String refreshCookie(String value, Duration maxAge) {
@@ -157,7 +161,7 @@ public class AuthController {
 			.toString();
 	}
 
-	private static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {
+	private static ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
 		return ResponseEntity.status(status).body(Map.of("error", message));
 	}
 

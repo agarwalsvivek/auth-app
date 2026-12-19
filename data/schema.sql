@@ -3,6 +3,6 @@ CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,   -- never reused, because tokens refer to it
   username      TEXT NOT NULL COLLATE NOCASE UNIQUE, -- "Bob" and "bob" are the same user
   password_hash TEXT NOT NULL,                       -- bcrypt
-  role          TEXT NOT NULL DEFAULT 'user',        -- user, support or admin
+  role          TEXT NOT NULL DEFAULT 'user',        -- a role in roles.json
   created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP -- UTC
 );

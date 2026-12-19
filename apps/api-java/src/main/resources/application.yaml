@@ -9,6 +9,8 @@ spring:
       mode: always # the default is to create tables only in in-memory databases
       schema-locations: file:../../data/schema.sql
 
+roles-file: file:../../data/roles.json # shared with api-node, like the database
+
 server:
   port: ${PORT:3000} # same as api-node, so only one of them can run at a time
 

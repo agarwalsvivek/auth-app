@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { hasRole, logout, useUser } from "@auth-app/auth-core";
+import { can, logout, useUser } from "@auth-app/auth-core";
 
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context, location }) => {
@@ -31,7 +31,7 @@ function HomePage() {
       <p>
         Welcome, <strong>{user.username}</strong>!
       </p>
-      {hasRole(user, "support") && (
+      {can(user, "users:list") && (
         <p>
           <Link to="/users">Users</Link>
         </p>

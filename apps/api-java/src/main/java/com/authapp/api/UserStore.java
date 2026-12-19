@@ -12,7 +12,7 @@ public class UserStore {
 
 	// The username is as it was registered. The password hash is left out, so that it
 	// can't end up in a response.
-	record User(long id, String username, Role role, String createdAt) {
+	record User(long id, String username, String role, String createdAt) {
 	}
 
 	private static final String SELECT = """
@@ -58,9 +58,9 @@ public class UserStore {
 	}
 
 	// Returns false if the user is the last admin, who must stay one.
-	boolean setRole(long id, Role role) {
+	boolean setRole(long id, String role) {
 		return jdbc.sql("UPDATE users SET role = :role WHERE id = :id AND (:role = 'admin' OR " + NOT_LAST_ADMIN + ")")
-			.param("role", role.name())
+			.param("role", role)
 			.param("id", id)
 			.update() == 1;
 	}

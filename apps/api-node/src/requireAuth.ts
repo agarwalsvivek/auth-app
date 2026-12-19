@@ -1,7 +1,8 @@
-// Middleware for routes that need a logged-in user, or one with a certain role.
+// Middleware for routes that need a logged-in user, or one with a certain permission.
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { permissionsOf } from "./roles.ts";
 import { verifyAccessToken } from "./tokens.ts";
-import { getUser, ROLES, type Role, type User } from "./users.ts";
+import { getUser, type User } from "./users.ts";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -20,11 +21,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// Goes after requireAuth. Lets through users with this role or a higher one.
-export const requireRole =
-  (role: Role): RequestHandler =>
+// Goes after requireAuth. Lets through users whose role has this permission.
+export const requirePermission =
+  (permission: string): RequestHandler =>
   (req, res, next) => {
-    if (!req.user || ROLES.indexOf(req.user.role) < ROLES.indexOf(role))
+    if (!req.user || !permissionsOf(req.user.role).includes(permission))
       return res.status(403).json({ error: "Not allowed" });
     next();
   };

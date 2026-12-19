@@ -33,7 +33,7 @@ sequenceDiagram
 
     B->>A: GET /api/me (Bearer access token)
     A->>A: Verify JWT signature and expiry, then load the user
-    A-->>B: 200 { username, role }
+    A-->>B: 200 { username, role, permissions }
 
     Note over B,A: 15 minutes later, the access token has expired
     B->>A: GET /api/me (expired token)
@@ -42,7 +42,7 @@ sequenceDiagram
     A->>A: Delete old refresh token, create a new one
     A-->>B: New access token and new cookie
     B->>A: GET /api/me (new token)
-    A-->>B: 200 { username, role }
+    A-->>B: 200 { username, role, permissions }
 ```
 
 **Register** works like login, but first saves the account (username and bcrypt hash) in the SQLite database that both APIs share. The user is logged in straight away.
@@ -70,7 +70,7 @@ To see the response of a protected endpoint, use one of these:
 - **Swagger UI:** open `/api/docs`, call `/api/login`, then paste the `accessToken` into **Authorize**. This also replaces the browser's login, as in [any other tab](#several-tabs).
 - **curl:** `curl -H "Authorization: Bearer <token>" http://localhost:5173/api/users`, with an `accessToken` from `/api/login`. With local HTTPS, use `https://`, and add `-k` if curl doesn't trust the certificate.
 
-The user's role still applies. With a valid token but too low a role, the API returns `403` "Not allowed".
+The user's permissions still apply. With a valid token but without the permission, the API returns `403` "Not allowed".
 
 ## Several tabs
 
@@ -83,70 +83,89 @@ All tabs share one refresh cookie, but each has its own access token. So there i
 
 Different browsers, or a normal and a private window, don't share cookies, so they can have different users at the same time.
 
-## Roles
+## Roles and permissions
 
-Each user has one role: `user`, `support` or `admin`. The [README](README.md#roles) lists what each can do. The API enforces them like this:
+Each user has one role, and each role has a list of permissions, such as `users:delete`. Both APIs read them from [roles.json](data/roles.json) when they start. The [README](README.md#roles) lists the permissions.
 
+Endpoints and pages never check for a role, only for a permission. The API sends the user's permissions with each login and refresh, and the front ends use `can(user, "users:delete")` to decide what to show. They don't know which roles exist: the Users page gets its list from `/api/roles`.
+
+The API enforces this as follows:
+
+- **The API does the real check.** The permissions sent to the front end only decide what it shows. Changing them in the browser gives no access.
 - **The role isn't in the access token.** The API loads the user from the database on every protected request, so changing a role or deleting a user takes effect at once, not when the token expires.
 - **Sign-up always gives the role `user`.** The API ignores a role in the request, so the first admin has to be made with `npm run set-role`.
+- **A role that isn't in the file has no permissions.** Users who still have one can log in, but nothing more.
 - **There is always an admin.** The database change itself checks this, so even two admins demoting each other at the same moment can't leave none.
 - **Tokens hold the user's id, not their name.** Ids are never reused, so if someone signs up with a deleted user's name, the old tokens don't work on the new account.
 
-To add a role, add it to `ROLES` in [users.ts](apps/api-node/src/users.ts) and in the front ends' [session.ts](libs/auth-core/src/session.ts), and to [Role.java](apps/api-java/src/main/java/com/authapp/api/Role.java), in the same position. The order matters, because each role can do everything that the ones before it can.
+To add a role, or change what one can do, edit [roles.json](data/roles.json) and restart the API. No code changes are needed. For example, this role can list and delete users, but not change their roles:
+
+```json
+"auditor": ["users:list", "users:delete"]
+```
+
+Keep these in mind:
+
+- **Permissions aren't inherited.** List every permission that a role needs, and give new permissions to `admin` too.
+- **Keep the roles `user` and `admin`.** New accounts get `user`, and the check for the last admin looks for `admin`.
+- **`users:change-role` is as powerful as `admin`.** Whoever has it can give any role to anyone, including themselves.
 
 ## Where the code is
 
-| Job                          | `api-node` (in `src/`)                             | `api-java`                                                                                  |
-| ---------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Endpoints and refresh cookie | [authRoutes.ts](apps/api-node/src/authRoutes.ts)   | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
-| Access tokens                | [tokens.ts](apps/api-node/src/tokens.ts)           | [TokenService](apps/api-java/src/main/java/com/authapp/api/TokenService.java)               |
-| Refresh tokens               | [tokens.ts](apps/api-node/src/tokens.ts)           | [RefreshTokenService](apps/api-java/src/main/java/com/authapp/api/RefreshTokenService.java) |
-| Access token and role checks | [requireAuth.ts](apps/api-node/src/requireAuth.ts) | [AuthInterceptor](apps/api-java/src/main/java/com/authapp/api/AuthInterceptor.java)         |
-| Managing users               | [userRoutes.ts](apps/api-node/src/userRoutes.ts)   | [UserController](apps/api-java/src/main/java/com/authapp/api/UserController.java)           |
-| Users                        | [users.ts](apps/api-node/src/users.ts)             | [UserStore](apps/api-java/src/main/java/com/authapp/api/UserStore.java)                     |
-| Password hashing             | [users.ts](apps/api-node/src/users.ts)             | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
-| Database connection          | [db.ts](apps/api-node/src/db.ts)                   | [application.yaml](apps/api-java/src/main/resources/application.yaml)                       |
-| Rate limits                  | [rateLimits.ts](apps/api-node/src/rateLimits.ts)   | [RateLimitConfig](apps/api-java/src/main/java/com/authapp/api/RateLimitConfig.java)         |
+| Job                                | `api-node` (in `src/`)                             | `api-java`                                                                                  |
+| ---------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Endpoints and refresh cookie       | [authRoutes.ts](apps/api-node/src/authRoutes.ts)   | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
+| Access tokens                      | [tokens.ts](apps/api-node/src/tokens.ts)           | [TokenService](apps/api-java/src/main/java/com/authapp/api/TokenService.java)               |
+| Refresh tokens                     | [tokens.ts](apps/api-node/src/tokens.ts)           | [RefreshTokenService](apps/api-java/src/main/java/com/authapp/api/RefreshTokenService.java) |
+| Access token and permission checks | [requireAuth.ts](apps/api-node/src/requireAuth.ts) | [AuthInterceptor](apps/api-java/src/main/java/com/authapp/api/AuthInterceptor.java)         |
+| Roles and their permissions        | [roles.ts](apps/api-node/src/roles.ts)             | [Roles](apps/api-java/src/main/java/com/authapp/api/Roles.java)                             |
+| Managing users                     | [userRoutes.ts](apps/api-node/src/userRoutes.ts)   | [UserController](apps/api-java/src/main/java/com/authapp/api/UserController.java)           |
+| Users                              | [users.ts](apps/api-node/src/users.ts)             | [UserStore](apps/api-java/src/main/java/com/authapp/api/UserStore.java)                     |
+| Password hashing                   | [users.ts](apps/api-node/src/users.ts)             | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
+| Database connection                | [db.ts](apps/api-node/src/db.ts)                   | [application.yaml](apps/api-java/src/main/resources/application.yaml)                       |
+| Rate limits                        | [rateLimits.ts](apps/api-node/src/rateLimits.ts)   | [RateLimitConfig](apps/api-java/src/main/java/com/authapp/api/RateLimitConfig.java)         |
 
 Both APIs create their tables from [schema.sql](data/schema.sql).
 
 On the client:
 
-| Job                               | File                                                                                                                                                        |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Access token, current user, roles | [session.ts](libs/auth-core/src/session.ts)                                                                                                                 |
-| Bearer header, refresh and retry  | [api.ts](libs/auth-core/src/api.ts)                                                                                                                         |
-| Login, register, logout, restore  | [auth.ts](libs/auth-core/src/auth.ts)                                                                                                                       |
-| `?redirect=` check                | [redirect.ts](libs/auth-core/src/redirect.ts)                                                                                                               |
-| Managing users                    | [users.ts](libs/auth-core/src/users.ts), [UsersTable.tsx](libs/auth-core/src/UsersTable.tsx)                                                                |
-| Keeping tabs in step              | [session.ts](libs/auth-core/src/session.ts), [api.ts](libs/auth-core/src/api.ts), [AccountSwitchedNotice.tsx](libs/auth-core/src/AccountSwitchedNotice.tsx) |
-| Page guards (React Router)        | [guards.tsx](apps/react-router/src/components/guards.tsx)                                                                                                   |
-| Page guards (TanStack Router)     | `beforeLoad` in each file in [routes/](apps/tanstack-router/src/routes/)                                                                                    |
+| Job                                     | File                                                                                                                                                        |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Access token, current user, permissions | [session.ts](libs/auth-core/src/session.ts)                                                                                                                 |
+| Bearer header, refresh and retry        | [api.ts](libs/auth-core/src/api.ts)                                                                                                                         |
+| Login, register, logout, restore        | [auth.ts](libs/auth-core/src/auth.ts)                                                                                                                       |
+| `?redirect=` check                      | [redirect.ts](libs/auth-core/src/redirect.ts)                                                                                                               |
+| Managing users                          | [users.ts](libs/auth-core/src/users.ts), [UsersTable.tsx](libs/auth-core/src/UsersTable.tsx)                                                                |
+| Keeping tabs in step                    | [session.ts](libs/auth-core/src/session.ts), [api.ts](libs/auth-core/src/api.ts), [AccountSwitchedNotice.tsx](libs/auth-core/src/AccountSwitchedNotice.tsx) |
+| Page guards (React Router)              | [guards.tsx](apps/react-router/src/components/guards.tsx)                                                                                                   |
+| Page guards (TanStack Router)           | `beforeLoad` in each file in [routes/](apps/tanstack-router/src/routes/)                                                                                    |
 
 ## Adding a protected endpoint
 
 **New endpoints are public by default in both APIs.** The page guards only decide which page is shown, so they don't protect data. Every endpoint that needs a logged-in user must check the access token itself.
 
-In `api-node`, add `requireAuth` to the route. It returns `401` for a missing or invalid token, and otherwise sets `req.user`. To also require a role, add `requireRole` after it, which returns `403` if the user's role is too low:
+In `api-node`, add `requireAuth` to the route. It returns `401` for a missing or invalid token, and otherwise sets `req.user`. To also require a permission, add `requirePermission` after it, which returns `403` if the user's role doesn't have it:
 
 ```ts
 authRoutes.get("/orders", requireAuth, (req, res) => {
   res.json({ owner: req.user?.username });
 });
-authRoutes.get("/reports", requireAuth, requireRole("support"), (req, res) => { ... });
+authRoutes.get("/reports", requireAuth, requirePermission("reports:read"), (req, res) => { ... });
 ```
 
-In `api-java`, add `@RequireRole` to the controller method. It does both checks, so use `Role.user` to allow any logged-in user. Add a `@RequestAttribute` parameter if you need the user:
+In `api-java`, add `@RequireAuth` to the controller method, or `@RequireAuth(permission = "reports:read")` to also require a permission. Add a `@RequestAttribute` parameter if you need the user:
 
 ```java
 @GetMapping("/orders")
-@RequireRole(Role.user)
+@RequireAuth
 Map<String, String> orders(@Parameter(hidden = true) @RequestAttribute UserStore.User user) {
 	return Map.of("owner", user.username());
 }
 ```
 
-In the front end, call the endpoint with `api()` from `@auth-app/auth-core`, not `fetch`. It adds the token and handles refreshing.
+A new permission is just a new name. Add it to the roles that should have it in [roles.json](data/roles.json); until then, nobody can use the endpoint.
+
+In the front end, call the endpoint with `api()` from `@auth-app/auth-core`, not `fetch`. It adds the token and handles refreshing. To show a button or link only to users who can use it, check `can(user, "reports:read")`.
 
 ## What it protects against
 
@@ -157,7 +176,7 @@ In the front end, call the endpoint with `api()` from `@auth-app/auth-core`, not
 | Mass sign-ups                  | 10 attempts per hour, per IP                                                                                                                                                |
 | Finding valid usernames        | Login gives the same error and does the same bcrypt work whether or not the user exists. Registration still reveals it                                                      |
 | Lookalike usernames            | `Bob` and `bob` count as the same username, so nobody can register a copy of a name in a different case                                                                     |
-| Users giving themselves a role | Only admins can change roles, and sign-up ignores a role in the request                                                                                                     |
+| Users giving themselves a role | Changing roles needs a permission that only admins have by default, and sign-up ignores a role in the request                                                               |
 | Forged JWTs                    | Only HS256 is accepted, which blocks `alg: none` and algorithm confusion                                                                                                    |
 | Token theft through XSS        | The refresh cookie is `httpOnly`, and the access token is never written to `localStorage`. React escapes rendered text, and the client never uses `dangerouslySetInnerHTML` |
 | CSRF                           | The cookie is `sameSite=strict`, and protected endpoints need a header that other sites can't send                                                                          |

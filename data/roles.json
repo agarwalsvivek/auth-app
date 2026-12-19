@@ -1,0 +1,5 @@
+{
+  "user": [],
+  "support": ["users:list"],
+  "admin": ["users:list", "users:change-role", "users:delete"]
+}

@@ -18,7 +18,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api", authRoutes);
-app.use("/api/users", userRoutes);
+app.use("/api", userRoutes);
 if (!isProd) app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openapi));
 // Unknown API routes get a JSON 404, not the SPA's HTML.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));

@@ -25,21 +25,21 @@ class UserStoreTests {
 
 	@Test
 	void newUsersGetTheLowestRole() {
-		assertThat(users.add("Bob", "hash").orElseThrow().role()).isEqualTo(Role.user);
+		assertThat(users.add("Bob", "hash").orElseThrow().role()).isEqualTo("user");
 	}
 
 	@Test
 	void lastAdminCannotBeRemoved() {
 		long bob = users.add("Bob", "hash").orElseThrow().id();
 		long eve = users.add("Eve", "hash").orElseThrow().id();
-		assertThat(users.setRole(bob, Role.admin)).isTrue();
+		assertThat(users.setRole(bob, "admin")).isTrue();
 
-		assertThat(users.setRole(bob, Role.support)).isFalse();
+		assertThat(users.setRole(bob, "support")).isFalse();
 		assertThat(users.delete(bob)).isFalse();
-		assertThat(users.setRole(bob, Role.admin)).isTrue(); // no change, so it's allowed
+		assertThat(users.setRole(bob, "admin")).isTrue(); // no change, so it's allowed
 
-		assertThat(users.setRole(eve, Role.admin)).isTrue();
-		assertThat(users.setRole(bob, Role.support)).isTrue();
+		assertThat(users.setRole(eve, "admin")).isTrue();
+		assertThat(users.setRole(bob, "support")).isTrue();
 		assertThat(users.delete(eve)).isFalse();
 	}
 

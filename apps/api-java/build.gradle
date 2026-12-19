@@ -36,5 +36,7 @@ tasks.named('bootRun') {
 }
 
 tasks.named('test') {
+	// Outside this project, so Gradle wouldn't run the tests again when they change.
+	inputs.files('../../data/roles.json', '../../data/schema.sql')
 	useJUnitPlatform()
 }

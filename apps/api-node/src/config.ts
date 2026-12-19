@@ -28,5 +28,6 @@ const rootDir = path.join(appsDir, "..");
 export const CLIENT_DIST = path.join(appsDir, CLIENT, "dist");
 export const DB_PATH = process.env.DB_PATH || path.join(rootDir, "data", "auth.db");
 export const DB_SCHEMA = path.join(rootDir, "data", "schema.sql");
+export const ROLES_FILE = path.join(rootDir, "data", "roles.json");
 export const HTTPS_KEY = process.env.HTTPS_KEY || path.join(rootDir, "certs", "localhost-key.pem");
 export const HTTPS_CERT = process.env.HTTPS_CERT || path.join(rootDir, "certs", "localhost.pem");

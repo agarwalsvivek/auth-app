@@ -1,17 +1,19 @@
 import { api } from "./api";
-import type { Role } from "./session";
 
 /** A user as /api/users returns it. `useUser()` has the logged-in one. */
 export interface UserRecord {
   id: number;
   username: string;
-  role: Role;
+  role: string;
   createdAt: string;
 }
 
 export const listUsers = () => api<UserRecord[]>("/api/users");
 
-export const setUserRole = (id: number, role: Role) =>
+/** The roles that a user can be given. */
+export const listRoles = () => api<string[]>("/api/roles");
+
+export const setUserRole = (id: number, role: string) =>
   api<UserRecord>(`/api/users/${id}`, "PATCH", { role });
 
 export const deleteUser = (id: number) => api(`/api/users/${id}`, "DELETE");

@@ -1,6 +1,7 @@
 // Changes a user's role: npm run set-role -- <username> <role>
 // The first admin has to be made this way. After that, admins can use the API.
-import { findUser, isRole, ROLES, setRole } from "./src/users.ts";
+import { isRole, ROLES } from "./src/roles.ts";
+import { findUser, setRole } from "./src/users.ts";
 
 function fail(message: string): never {
   console.error(message);

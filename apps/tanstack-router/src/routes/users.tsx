@@ -1,12 +1,12 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { hasRole, UsersTable } from "@auth-app/auth-core";
+import { can, UsersTable } from "@auth-app/auth-core";
 
 export const Route = createFileRoute("/users")({
   beforeLoad: ({ context, location }) => {
     if (!context.auth.user) {
       throw redirect({ to: "/login", search: { redirect: location.href } });
     }
-    if (!hasRole(context.auth.user, "support")) throw redirect({ to: "/" });
+    if (!can(context.auth.user, "users:list")) throw redirect({ to: "/" });
   },
   component: UsersPage,
 });

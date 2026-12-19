@@ -1,5 +1,5 @@
 // The API's OpenAPI description. Swagger UI shows it at /api/docs.
-import { ROLES } from "./users.ts";
+import { ROLES } from "./roles.ts";
 
 const json = (schema: object) => ({ "application/json": { schema } });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -50,16 +50,34 @@ export const openapi = {
             description: "The logged-in user",
             content: json({
               type: "object",
-              properties: { username: { type: "string" }, role: ref("Role") },
+              properties: {
+                username: { type: "string" },
+                role: ref("Role"),
+                permissions: ref("Permissions"),
+              },
             }),
           },
           401: error("Not logged in"),
         },
       },
     },
+    "/api/roles": {
+      get: {
+        description: "Needs the permission users:change-role.",
+        security: bearer,
+        responses: {
+          200: {
+            description: "The roles that a user can be given",
+            content: json({ type: "array", items: ref("Role") }),
+          },
+          401: error("Not logged in"),
+          403: error("Not allowed"),
+        },
+      },
+    },
     "/api/users": {
       get: {
-        description: "Needs the role support or admin.",
+        description: "Needs the permission users:list.",
         security: bearer,
         responses: {
           200: {
@@ -74,7 +92,7 @@ export const openapi = {
     "/api/users/{id}": {
       parameters: [idParameter],
       patch: {
-        description: "Changes a user's role. Needs the role admin.",
+        description: "Changes a user's role. Needs the permission users:change-role.",
         security: bearer,
         requestBody: {
           required: true,
@@ -90,7 +108,7 @@ export const openapi = {
         },
       },
       delete: {
-        description: "Needs the role admin.",
+        description: "Needs the permission users:delete.",
         security: bearer,
         responses: {
           200: { description: "User deleted" },
@@ -118,10 +136,12 @@ export const openapi = {
         properties: {
           username: { type: "string" },
           role: ref("Role"),
+          permissions: ref("Permissions"),
           accessToken: { type: "string" },
         },
       },
       Role: { type: "string", enum: ROLES },
+      Permissions: { type: "array", items: { type: "string" }, example: ["users:list"] },
       User: {
         type: "object",
         properties: {

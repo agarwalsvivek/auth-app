@@ -1,9 +1,8 @@
 package com.authapp.api;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,50 +15,57 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
-// Managing users.
+// Managing users and their roles.
 @RestController
-@RequestMapping("/api/users")
+@RequestMapping("/api")
 @SecurityRequirement(name = "bearer")
 @ApiResponse(responseCode = "401", description = "Not logged in")
 @ApiResponse(responseCode = "403", description = "Not allowed")
 public class UserController {
 
-	// A String, not a Role, so that an unknown role gets its own error message.
-	record RoleChange(@Schema(implementation = Role.class) String role) {
+	record RoleChange(String role) {
 	}
-
-	private static final String ROLES = Arrays.stream(Role.values()).map(Role::name).collect(Collectors.joining(", "));
 
 	private final UserStore users;
+	private final Roles roles;
 
-	UserController(UserStore users) {
+	UserController(UserStore users, Roles roles) {
 		this.users = users;
+		this.roles = roles;
 	}
 
-	@GetMapping
-	@RequireRole(Role.support)
-	@Operation(description = "Needs the role support or admin.")
+	@GetMapping("/roles")
+	@RequireAuth(permission = "users:change-role")
+	@Operation(description = "Needs the permission users:change-role.")
+	@ApiResponse(responseCode = "200", description = "The roles that a user can be given")
+	Set<String> roles() {
+		return roles.names();
+	}
+
+	@GetMapping("/users")
+	@RequireAuth(permission = "users:list")
+	@Operation(description = "Needs the permission users:list.")
 	@ApiResponse(responseCode = "200", description = "All users, by username")
 	List<UserStore.User> list() {
 		return users.list();
 	}
 
-	@PatchMapping("/{id}")
-	@RequireRole(Role.admin)
-	@Operation(description = "Changes a user's role. Needs the role admin.")
+	@PatchMapping("/users/{id}")
+	@RequireAuth(permission = "users:change-role")
+	@Operation(description = "Changes a user's role. Needs the permission users:change-role.")
 	@ApiResponse(responseCode = "200", description = "The changed user")
 	@ApiResponse(responseCode = "400", description = "Missing or unknown role")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "This is the last admin")
 	UserStore.User changeRole(@PathVariable long id, @RequestBody(required = false) RoleChange body) {
-		Role role = Arrays.stream(Role.values())
-			.filter(value -> body != null && value.name().equals(body.role()))
-			.findFirst()
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role must be one of: " + ROLES));
+		String role = body == null ? null : body.role();
+		if (!roles.names().contains(role)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Role must be one of: " + String.join(", ", roles.names()));
+		}
 
 		UserStore.User user = find(id);
 		if (!users.setRole(id, role)) {
@@ -68,9 +74,9 @@ public class UserController {
 		return new UserStore.User(id, user.username(), role, user.createdAt());
 	}
 
-	@DeleteMapping("/{id}")
-	@RequireRole(Role.admin)
-	@Operation(description = "Needs the role admin.")
+	@DeleteMapping("/users/{id}")
+	@RequireAuth(permission = "users:delete")
+	@Operation(description = "Needs the permission users:delete.")
 	@ApiResponse(responseCode = "200", description = "User deleted")
 	@ApiResponse(responseCode = "404", description = "User not found")
 	@ApiResponse(responseCode = "409", description = "This is the last admin")

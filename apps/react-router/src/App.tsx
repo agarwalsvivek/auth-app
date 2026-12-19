@@ -1,5 +1,5 @@
 import { Route, Routes } from "react-router";
-import { RequireAuth, RequireGuest, RequireRole } from "./components/guards";
+import { RequireAuth, RequireGuest, RequirePermission } from "./components/guards";
 import { Layout } from "./pages/Layout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -15,7 +15,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route element={<RequireAuth />}>
           <Route path="/" element={<HomePage />} />
-          <Route element={<RequireRole role="support" />}>
+          <Route element={<RequirePermission permission="users:list" />}>
             <Route path="/users" element={<UsersPage />} />
           </Route>
         </Route>

@@ -4,6 +4,7 @@ import { isProd, REFRESH_TOKEN_TTL_MS } from "./config.ts";
 import { allowOnly, requireJson } from "./httpErrors.ts";
 import { loginLimiter, registerLimiter } from "./rateLimits.ts";
 import { requireAuth } from "./requireAuth.ts";
+import { permissionsOf } from "./roles.ts";
 import {
   consumeRefreshToken,
   createRefreshToken,
@@ -36,16 +37,23 @@ function readRefreshToken(req: Request): string | undefined {
   return typeof token === "string" ? token : undefined;
 }
 
+// The UI decides what to show by the permissions. The role is only for display.
+const describe = ({ username, role }: User) => ({
+  username,
+  role,
+  permissions: permissionsOf(role),
+});
+
 // Issues a new access token and a new refresh token (set as an httpOnly cookie).
 // The new cookie replaces the browser's old one, so the old token is revoked too.
-function issueTokens(req: Request, res: Response, { id, username, role }: User) {
+function issueTokens(req: Request, res: Response, user: User) {
   const oldToken = readRefreshToken(req);
   if (oldToken) revokeRefreshToken(oldToken);
-  res.cookie(REFRESH_COOKIE, createRefreshToken(id), {
+  res.cookie(REFRESH_COOKIE, createRefreshToken(user.id), {
     ...refreshCookieOptions,
     maxAge: REFRESH_TOKEN_TTL_MS,
   });
-  return { username, role, accessToken: signAccessToken(id) };
+  return { ...describe(user), accessToken: signAccessToken(user.id) };
 }
 
 export const authRoutes = Router();
@@ -93,7 +101,7 @@ authRoutes.post("/logout", (req, res) => {
 });
 
 authRoutes.get("/me", requireAuth, (req, res) => {
-  res.json({ username: req.user?.username, role: req.user?.role });
+  res.json(req.user && describe(req.user));
 });
 
 authRoutes.all(["/register", "/login", "/refresh", "/logout"], allowOnly("POST"));

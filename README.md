@@ -62,13 +62,15 @@ To start again with no accounts, stop the API and delete `data/auth.db`.
 
 ### Roles
 
-Every user has one role. Each role can do everything that the ones above it can:
+Every user has one role, and [`data/roles.json`](data/roles.json) lists the permissions of each role. Both APIs read it when they start:
 
-| Role      | Can do                                   |
-| --------- | ---------------------------------------- |
-| `user`    | Use the app. Every new account gets this |
-| `support` | List all users                           |
-| `admin`   | Change roles and delete users            |
+| Permission          | Allows                | Roles that have it |
+| ------------------- | --------------------- | ------------------ |
+| `users:list`        | Listing all users     | `support`, `admin` |
+| `users:change-role` | Changing users' roles | `admin`            |
+| `users:delete`      | Deleting users        | `admin`            |
+
+New accounts get the role `user`, which has no extra permissions. To add a role, add it to that file and restart the API. The front ends need no changes, because they get the roles and permissions from the API. See [AUTH.md](AUTH.md#roles-and-permissions) for details.
 
 Make the first admin from the command line, after registering the account. This works with either API, even while it is running:
 
@@ -140,16 +142,17 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - **Access token:** a JWT signed with HS256 that expires after 15 minutes. It is returned in the response body and sent as `Authorization: Bearer <token>`. The front end keeps it in memory only.
 - **Refresh token:** a random opaque value in the `refresh_token` cookie (`httpOnly`, `sameSite=strict`, `path=/api`). It lasts 7 days. Only its SHA-256 hash is stored on the server. Each refresh replaces it with a new one, and logout revokes it.
 
-| Method | Path             | Body                     | Responses                                                                                                                                                         |
-| ------ | ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/api/register`  | `{ username, password }` | `201` `{ username, role, accessToken }` · `400` missing fields / password < 5 chars or > 72 bytes / invalid JSON · `409` username taken · `429` too many attempts |
-| POST   | `/api/login`     | `{ username, password }` | `200` `{ username, role, accessToken }` · `400` invalid JSON · `401` invalid username or password · `429` too many failed logins                                  |
-| POST   | `/api/refresh`   | — (uses refresh cookie)  | `200` `{ username, role, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                                              |
-| POST   | `/api/logout`    | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                                  |
-| GET    | `/api/me`        | — (Bearer token)         | `200` `{ username, role }` · `401` missing or invalid token                                                                                                       |
-| GET    | `/api/users`     | — (Bearer token)         | `200` `[{ id, username, role, createdAt }]` · `401` · `403` below `support`                                                                                       |
-| PATCH  | `/api/users/:id` | `{ role }`               | `200` the changed user · `400` unknown role · `401` · `403` not an `admin` · `404` no such user · `409` last admin                                                |
-| DELETE | `/api/users/:id` | — (Bearer token)         | `200` `{ ok: true }` · `401` · `403` not an `admin` · `404` no such user · `409` last admin                                                                       |
+| Method | Path             | Body                     | Responses                                                                                                                                                                      |
+| ------ | ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/api/register`  | `{ username, password }` | `201` `{ username, role, permissions, accessToken }` · `400` missing fields / password < 5 chars or > 72 bytes / invalid JSON · `409` username taken · `429` too many attempts |
+| POST   | `/api/login`     | `{ username, password }` | `200` `{ username, role, permissions, accessToken }` · `400` invalid JSON · `401` invalid username or password · `429` too many failed logins                                  |
+| POST   | `/api/refresh`   | — (uses refresh cookie)  | `200` `{ username, role, permissions, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                                              |
+| POST   | `/api/logout`    | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                                               |
+| GET    | `/api/me`        | — (Bearer token)         | `200` `{ username, role, permissions }` · `401` missing or invalid token                                                                                                       |
+| GET    | `/api/roles`     | — (Bearer token)         | `200` the roles a user can be given, such as `["user", "admin"]` · `401` · `403` without `users:change-role`                                                                   |
+| GET    | `/api/users`     | — (Bearer token)         | `200` `[{ id, username, role, createdAt }]` · `401` · `403` without `users:list`                                                                                               |
+| PATCH  | `/api/users/:id` | `{ role }`               | `200` the changed user · `400` unknown role · `401` · `403` without `users:change-role` · `404` no such user · `409` last admin                                                |
+| DELETE | `/api/users/:id` | — (Bearer token)         | `200` `{ ok: true }` · `401` · `403` without `users:delete` · `404` no such user · `409` last admin                                                                            |
 
 Usernames match in any case: `Bob` and `bob` are the same user (for the letters A–Z only, so `É` and `é` still differ). Responses return the username as it was registered.
 
@@ -170,7 +173,8 @@ Every status code the two APIs set, and where it comes from:
 | `200` OK                     | `GET /api/me`                                                                             | Access token is valid                                                                   | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
 | `200` OK                     | `POST /api/logout`                                                                        | Always, even if not logged in                                                           | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
 | `200` OK                     | `GET` any non-API path                                                                    | Front end is built                                                                      | [ClientConfig][java-client]         | [client.ts][node-client]            |
-| `200` OK                     | `GET /api/users`                                                                          | Caller is `support` or `admin`                                                          | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `200` OK                     | `GET /api/users`                                                                          | Caller has the permission `users:list`                                                  | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `200` OK                     | `GET /api/roles`                                                                          | Caller has the permission `users:change-role`                                           | [UserController][java-users]        | [userRoutes.ts][node-users]         |
 | `200` OK                     | `PATCH` or `DELETE /api/users/:id`                                                        | User is changed or deleted                                                              | [UserController][java-users]        | [userRoutes.ts][node-users]         |
 | `201` Created                | `POST /api/register`                                                                      | Account is created                                                                      | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
 | `400` Bad Request            | `POST /api/register`                                                                      | Username or password is missing, or the password is under 5 characters or over 72 bytes | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
@@ -178,8 +182,8 @@ Every status code the two APIs set, and where it comes from:
 | `400` Bad Request            | `api-java`: register, login and changing a role. `api-node`: any request with a JSON body | Body isn't valid JSON                                                                   | [ErrorHandler][java-error]          | [app.ts][node-app]                  |
 | `401` Unauthorized           | `POST /api/login`                                                                         | Username or password is wrong or missing                                                | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
 | `401` Unauthorized           | `POST /api/refresh`                                                                       | Refresh cookie is missing, expired or revoked                                           | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
-| `401` Unauthorized           | `/api/me` and `/api/users`                                                                | Access token is missing, invalid or expired, or its user was deleted                    | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
-| `403` Forbidden              | `/api/users`                                                                              | User's role is too low                                                                  | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
+| `401` Unauthorized           | `/api/me`, `/api/roles` and `/api/users`                                                  | Access token is missing, invalid or expired, or its user was deleted                    | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
+| `403` Forbidden              | `/api/roles` and `/api/users`                                                             | User's role doesn't have the permission                                                 | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
 | `404` Not Found              | `PATCH` or `DELETE /api/users/:id`                                                        | No such user                                                                            | [UserController][java-users]        | [userRoutes.ts][node-users]         |
 | `404` Not Found              | Unknown `/api/…` path                                                                     | No such endpoint                                                                        | [ErrorHandler][java-error]          | [app.ts][node-app]                  |
 | `404` Not Found              | `GET` any non-API path                                                                    | Front end isn't built                                                                   | [ErrorHandler][java-error]          | — (returns `503`)                   |
@@ -215,16 +219,16 @@ Spring and Express can also return codes that this code doesn't set, such as `50
 
 Both front ends have the same routes:
 
-| Path        | Access                | Notes                                                                                                             |
-| ----------- | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `/`         | Logged in only        | Welcome page; redirects to `/login?redirect=…` if logged out                                                      |
-| `/login`    | Logged out            | Redirects to `redirect` (or `/`) once logged in                                                                   |
-| `/register` | Logged out            | Same as `/login`                                                                                                  |
-| `/users`    | `support` and `admin` | Lists all users; admins can also change roles and delete users. Others are sent to `/`. The home page links to it |
+| Path        | Access                  | Notes                                                                                                                                      |
+| ----------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`         | Logged in only          | Welcome page; redirects to `/login?redirect=…` if logged out                                                                               |
+| `/login`    | Logged out              | Redirects to `redirect` (or `/`) once logged in                                                                                            |
+| `/register` | Logged out              | Same as `/login`                                                                                                                           |
+| `/users`    | `users:list` permission | Lists all users. Changing roles and deleting users need their own [permissions](#roles). Others are sent to `/`. The home page links to it |
 
 They differ only in how the routes and redirects are written:
 
-- **React Router** (`apps/react-router/`): all routes are listed in `App.tsx`. Three guard components in `components/guards.tsx` wrap them: `RequireAuth`, `RequireRole` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
+- **React Router** (`apps/react-router/`): all routes are listed in `App.tsx`. Three guard components in `components/guards.tsx` wrap them: `RequireAuth`, `RequirePermission` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
 - **TanStack Router** (`apps/tanstack-router/`): each file in `src/routes/` is a route, and the plugin generates `routeTree.gen.ts` from them. Guards are `beforeLoad` functions that read the user from the router context. When the session changes, `main.tsx` calls `router.invalidate()`, so the guards run again and redirect.
 
 ## Project structure
@@ -236,18 +240,18 @@ They differ only in how the routes and redirects are written:
 ├── tsconfig.base.json             # Compiler options shared by every project's tsconfig
 ├── eslint.config.base.mjs         # Shared ESLint setup; each project's eslint.config.mjs extends it
 ├── certs/                         # mkcert certificates (git-ignored), shared by both APIs and both dev servers
-├── data/                          # schema.sql, and the SQLite database auth.db (git-ignored), shared by both APIs
+├── data/                          # schema.sql, roles.json, and the SQLite database auth.db (git-ignored), shared by both APIs
 ├── scripts/
 │   └── check-port.mjs             # Stops dev:java and dev:node if the API port is already in use
 ├── libs/
 │   └── auth-core/                 # Nx project "auth-core", npm package @auth-app/auth-core
 │       └── src/
 │           ├── index.ts           # Public exports: import from "@auth-app/auth-core"
-│           ├── session.ts         # In-memory access token + current user store, useUser(), roles
+│           ├── session.ts         # In-memory access token + current user store, useUser(), can()
 │           ├── api.ts             # fetch wrapper: bearer token, 401 → refresh → retry, lock shared by all tabs
 │           ├── auth.ts            # login / register / logout / restoreSession, TanStack router context
 │           ├── redirect.ts        # ?redirect= validation
-│           ├── users.ts           # API calls for managing users
+│           ├── users.ts           # API calls for managing users and their roles
 │           ├── UsersTable.tsx     # The Users page's table, used by both front ends
 │           ├── AccountSwitchedNotice.tsx  # "You're now logged in as … in another tab"
 │           └── index.css          # Base styles: import "@auth-app/auth-core/styles.css"
@@ -258,14 +262,14 @@ They differ only in how the routes and redirects are written:
     │   └── src/                   # Express app, API routes, tokens, roles, users, database, rate limits, config
     ├── api-java/                  # Nx project "api-java", built with Gradle
     │   ├── build.gradle           # Plugins and dependencies
-    │   └── src/main/java/         # Controllers, role check, user store, error handler, token services, rate limiter, front end build
+    │   └── src/main/java/         # Controllers, permission check, roles, user store, error handler, token services, rate limiter, front end build
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/
     │       ├── main.tsx           # Restores session, renders <BrowserRouter>
     │       ├── App.tsx            # All routes, wrapped in guards
     │       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, UsersPage, NotFound
-    │       └── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireRole, RequireGuest)
+    │       └── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequirePermission, RequireGuest)
     └── tanstack-router/           # Nx project "tanstack-router"
         ├── vite.config.ts         # TanStack Router plugin, HTTPS certs, /api proxy
         └── src/

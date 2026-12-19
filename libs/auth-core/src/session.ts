@@ -1,23 +1,22 @@
 import { useSyncExternalStore } from "react";
 
-/** Lowest first, as in the APIs: each role can do everything the ones before it can. */
-export const ROLES = ["user", "support", "admin"] as const;
-export type Role = (typeof ROLES)[number];
-
 export interface User {
   username: string;
-  role: Role;
+  /** Only for display. To decide what to show, use can(). */
+  role: string;
+  permissions: string[];
 }
 
-/** Whether the user has this role or a higher one. */
-export function hasRole(user: User | null, role: Role): boolean {
-  return user !== null && ROLES.indexOf(user.role) >= ROLES.indexOf(role);
+/**
+ * Whether the user may do something, such as "users:list". The API says what each user
+ * may do, so the UI doesn't need to know which roles there are.
+ */
+export function can(user: User | null, permission: string): boolean {
+  return user !== null && user.permissions.includes(permission);
 }
 
 /** Shape returned by /api/login, /api/register and /api/refresh. */
-export interface SessionResponse {
-  username: string;
-  role: Role;
+export interface SessionResponse extends User {
   accessToken: string;
 }
 
@@ -55,8 +54,12 @@ export function getSwitchedTo(): string | null {
 
 function update(session: SessionResponse | null): void {
   accessToken = session?.accessToken ?? null;
-  const next = session ? { username: session.username, role: session.role } : null;
-  if (next?.username === user?.username && next?.role === user?.role && !switchedTo) return;
+  const next = session && {
+    username: session.username,
+    role: session.role,
+    permissions: session.permissions,
+  };
+  if (JSON.stringify(next) === JSON.stringify(user) && !switchedTo) return;
   user = next;
   switchedTo = null;
   listeners.forEach((listener) => listener());
@@ -84,7 +87,7 @@ export function switchTo(username: string): void {
   listeners.forEach((listener) => listener());
 }
 
-/** Called whenever the session changes: the user, their role, or an account switch. */
+/** Called whenever the session changes: the user, what they may do, or an account switch. */
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

@@ -12,7 +12,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-// Checks the access token and role before any endpoint marked with @RequireRole.
+// Checks the access token and permission before any endpoint marked with @RequireAuth.
 // ErrorHandler turns the exceptions into { "error": ... } responses.
 @Component
 class AuthInterceptor implements HandlerInterceptor, WebMvcConfigurer {
@@ -21,10 +21,12 @@ class AuthInterceptor implements HandlerInterceptor, WebMvcConfigurer {
 
 	private final TokenService tokenService;
 	private final UserStore users;
+	private final Roles roles;
 
-	AuthInterceptor(TokenService tokenService, UserStore users) {
+	AuthInterceptor(TokenService tokenService, UserStore users, Roles roles) {
 		this.tokenService = tokenService;
 		this.users = users;
+		this.roles = roles;
 	}
 
 	@Override
@@ -34,8 +36,8 @@ class AuthInterceptor implements HandlerInterceptor, WebMvcConfigurer {
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-		RequireRole required = handler instanceof HandlerMethod method
-				? method.getMethodAnnotation(RequireRole.class) : null;
+		RequireAuth required = handler instanceof HandlerMethod method
+				? method.getMethodAnnotation(RequireAuth.class) : null;
 		if (required == null) {
 			return true;
 		}
@@ -49,7 +51,8 @@ class AuthInterceptor implements HandlerInterceptor, WebMvcConfigurer {
 		UserStore.User user = tokenService.verifyAccessToken(authorization.substring(BEARER.length()))
 			.flatMap(users::find)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired token"));
-		if (user.role().compareTo(required.value()) < 0) {
+		String permission = required.permission();
+		if (!permission.isEmpty() && !roles.permissionsOf(user.role()).contains(permission)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
 		}
 		request.setAttribute("user", user);

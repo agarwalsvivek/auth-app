@@ -4,15 +4,10 @@ import crypto from "crypto";
 import { BCRYPT_ROUNDS } from "./config.ts";
 import { db } from "./db.ts";
 
-// Lowest first: each role can do everything that the ones before it can.
-export const ROLES = ["user", "support", "admin"] as const;
-export type Role = (typeof ROLES)[number];
-export const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
-
 export interface User {
   id: number;
   username: string; // as it was registered
-  role: Role;
+  role: string; // what it can do is in roles.ts
   createdAt: string;
 }
 
@@ -62,5 +57,5 @@ export async function checkPassword(username: string, password: string): Promise
 }
 
 // These two return false if the user is the last admin, who must stay one.
-export const setRole = (id: number, role: Role) => updateRole.run({ id, role }).changes === 1;
+export const setRole = (id: number, role: string) => updateRole.run({ id, role }).changes === 1;
 export const deleteUser = (id: number) => deleteById.run(id).changes === 1;

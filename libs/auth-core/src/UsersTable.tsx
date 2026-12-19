@@ -1,24 +1,30 @@
 import { useEffect, useState } from "react";
 import { refresh } from "./api";
-import { hasRole, ROLES, useUser, type Role } from "./session";
-import { deleteUser, listUsers, setUserRole, type UserRecord } from "./users";
+import { can, useUser } from "./session";
+import { deleteUser, listRoles, listUsers, setUserRole, type UserRecord } from "./users";
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Request failed");
 
 /**
- * Lists all users. Admins can also change roles and delete users. Hiding those
- * controls from others is only for convenience: the API does the real check.
+ * Lists all users, with controls to change roles and delete users for those who may.
+ * Hiding them from others is only for convenience: the API does the real check.
  */
 export function UsersTable() {
   const me = useUser();
   const [users, setUsers] = useState<UserRecord[]>();
+  const [roles, setRoles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const isAdmin = hasRole(me, "admin");
+  const canChangeRole = can(me, "users:change-role");
+  const canDelete = can(me, "users:delete");
 
   useEffect(() => {
     listUsers().then(setUsers, (err: unknown) => setError(errorMessage(err)));
   }, []);
+
+  useEffect(() => {
+    if (canChangeRole) listRoles().then(setRoles, (err: unknown) => setError(errorMessage(err)));
+  }, [canChangeRole]);
 
   // After a logout, the route guard redirects. Render nothing meanwhile.
   if (!me) return null;
@@ -43,10 +49,10 @@ export function UsersTable() {
     setBusy(false);
   }
 
-  function handleRole(user: UserRecord, role: Role) {
+  function handleRole(user: UserRecord, role: string) {
     const question =
       user.username === me?.username
-        ? `Change your own role to ${role}? Only another admin can change it back.`
+        ? `Change your own role to ${role}? You might not be able to change it back.`
         : `Change the role of ${user.username} from ${user.role} to ${role}?`;
     if (window.confirm(question)) void change(user, () => setUserRole(user.id, role));
   }
@@ -67,7 +73,7 @@ export function UsersTable() {
                 <th>Username</th>
                 <th>Role</th>
                 <th className="joined">Joined</th>
-                {isAdmin && <th aria-label="Actions" />}
+                {canDelete && <th aria-label="Actions" />}
               </tr>
             </thead>
             <tbody>
@@ -78,14 +84,15 @@ export function UsersTable() {
                     {user.username === me.username && " (you)"}
                   </td>
                   <td>
-                    {isAdmin ? (
+                    {canChangeRole ? (
                       <select
                         aria-label={`Role of ${user.username}`}
                         value={user.role}
                         disabled={busy}
-                        onChange={(e) => handleRole(user, e.target.value as Role)}
+                        onChange={(e) => handleRole(user, e.target.value)}
                       >
-                        {ROLES.map((role) => (
+                        {/* Their own role too, in case it isn't loaded yet or no longer exists. */}
+                        {[...new Set([...roles, user.role])].map((role) => (
                           <option key={role}>{role}</option>
                         ))}
                       </select>
@@ -94,7 +101,7 @@ export function UsersTable() {
                     )}
                   </td>
                   <td className="joined">{new Date(user.createdAt).toLocaleDateString()}</td>
-                  {isAdmin && (
+                  {canDelete && (
                     <td>
                       <button
                         type="button"

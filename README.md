@@ -87,7 +87,9 @@ npm run dev:java:react-router # Java API + React Router front end
 npm run dev:api-java          # Java API only
 ```
 
-The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds. Restart the command after changing Java code.
+The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds.
+
+Saved Java changes go live in a few seconds, without restarting the command. Gradle recompiles the code (the `dev` target in [`project.json`](apps/api-java/project.json)), then Spring Boot DevTools restarts the app. Each restart clears the accounts and logins held in memory. If the code doesn't compile, the error appears in the terminal and API calls can fail until you fix it. Changes to `build.gradle` still need a manual restart.
 
 New to Spring? [`apps/api-java/README.md`](apps/api-java/README.md) explains what each file does, compares the refresh tokens and rate limits with `api-node`, and links to the Spring docs.
 

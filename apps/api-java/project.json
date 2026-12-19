@@ -1,0 +1,12 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "api-java",
+  "targets": {
+    "dev": {
+      "continuous": true,
+      "dependsOn": ["bootRun"],
+      "command": "./gradlew classes --continuous -Dorg.gradle.jvmargs=-Xmx256m",
+      "options": { "cwd": "{projectRoot}" }
+    }
+  }
+}

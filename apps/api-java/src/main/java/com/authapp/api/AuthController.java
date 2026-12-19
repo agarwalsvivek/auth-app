@@ -52,6 +52,7 @@ public class AuthController {
 	ResponseEntity<Map<String, String>> register(@RequestBody Credentials body) {
 		String username = body.username();
 		String password = body.password();
+		System.out.println(">>>>> username   :" + username);
 
 		if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
 			return error(HttpStatus.BAD_REQUEST, "Username and password required");

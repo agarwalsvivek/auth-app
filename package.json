@@ -20,7 +20,7 @@
     "start": "nx run api-node:start",
     "dev:java": "nx run tanstack-router:dev-java",
     "dev:java:react-router": "nx run react-router:dev-java",
-    "dev:api-java": "nx run api-java:bootRun"
+    "dev:api-java": "nx run api-java:dev"
   },
   "keywords": [],
   "devDependencies": {

@@ -45,7 +45,7 @@
             "projects": [
               "api-java"
             ],
-            "target": "bootRun"
+            "target": "dev"
           }
         ]
       }

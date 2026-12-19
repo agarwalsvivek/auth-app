@@ -54,7 +54,8 @@ public class AuthController {
 	@ApiResponse(responseCode = "400", description = "Missing or invalid username or password")
 	@ApiResponse(responseCode = "409", description = "Username already taken")
 	@ApiResponse(responseCode = "429", description = "Too many sign-up attempts")
-	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body) {
+	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body,
+			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String oldToken) {
 		String username = readString(body, "username");
 		String password = readString(body, "password");
 
@@ -70,7 +71,10 @@ public class AuthController {
 		}
 
 		return users.add(username, passwordEncoder.encode(password))
-			.map(user -> issueTokens(HttpStatus.CREATED, user))
+			.map(user -> {
+				refreshTokenService.revoke(oldToken);
+				return issueTokens(HttpStatus.CREATED, user);
+			})
 			.orElseGet(() -> error(HttpStatus.CONFLICT, "Username already taken"));
 	}
 
@@ -78,7 +82,8 @@ public class AuthController {
 	@ApiResponse(responseCode = "200", description = "Logged in")
 	@ApiResponse(responseCode = "401", description = "Invalid username or password")
 	@ApiResponse(responseCode = "429", description = "Too many failed logins")
-	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body) {
+	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body,
+			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String oldToken) {
 		String password = readString(body, "password");
 
 		// Same error and same bcrypt work for an unknown user and a wrong password,
@@ -89,6 +94,7 @@ public class AuthController {
 		if (user.isEmpty() || !passwordOk) {
 			return error(HttpStatus.UNAUTHORIZED, "Invalid username or password");
 		}
+		refreshTokenService.revoke(oldToken);
 		return issueTokens(HttpStatus.OK, user.get());
 	}
 
@@ -118,7 +124,7 @@ public class AuthController {
 	@PostMapping("/logout")
 	ResponseEntity<Map<String, Boolean>> logout(
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
-		refreshTokenService.consume(refreshToken); // so it can't be used again
+		refreshTokenService.revoke(refreshToken);
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)) // deletes it
 			.body(Map.of("ok", true));

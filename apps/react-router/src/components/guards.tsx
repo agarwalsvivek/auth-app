@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router";
-import { useUser, safeRedirect } from "@auth-app/auth-core";
+import { hasRole, useUser, safeRedirect, type Role } from "@auth-app/auth-core";
 
 /**
  * Logged-in users only. Anyone else goes to /login?redirect=<this page>.
@@ -15,6 +15,14 @@ export function RequireAuth() {
     return <Navigate to={`/login?redirect=${encodeURIComponent(here)}`} replace />;
   }
   return <Outlet />;
+}
+
+/**
+ * Users with this role or a higher one. Anyone else goes home. Goes inside
+ * RequireAuth, which handles logged-out users.
+ */
+export function RequireRole({ role }: { role: Role }) {
+  return hasRole(useUser(), role) ? <Outlet /> : <Navigate to="/" replace />;
 }
 
 /**

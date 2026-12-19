@@ -1,4 +1,4 @@
-import { api, refresh } from "./api";
+import { changeLogin, refresh } from "./api";
 import { getUser, setSession, type SessionResponse, type User } from "./session";
 
 export interface Credentials {
@@ -7,16 +7,16 @@ export interface Credentials {
 }
 
 export async function login(credentials: Credentials): Promise<void> {
-  setSession(await api<SessionResponse>("/api/login", "POST", credentials));
+  setSession(await changeLogin<SessionResponse>("/api/login", credentials));
 }
 
 export async function register(credentials: Credentials): Promise<void> {
-  setSession(await api<SessionResponse>("/api/register", "POST", credentials));
+  setSession(await changeLogin<SessionResponse>("/api/register", credentials));
 }
 
 export async function logout(): Promise<void> {
   try {
-    await api("/api/logout", "POST");
+    await changeLogin("/api/logout");
   } finally {
     setSession(null);
   }

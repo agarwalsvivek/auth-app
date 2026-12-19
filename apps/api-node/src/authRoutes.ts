@@ -37,7 +37,10 @@ function readRefreshToken(req: Request): string | undefined {
 }
 
 // Issues a new access token and a new refresh token (set as an httpOnly cookie).
-function issueTokens(res: Response, { id, username, role }: User) {
+// The new cookie replaces the browser's old one, so the old token is revoked too.
+function issueTokens(req: Request, res: Response, { id, username, role }: User) {
+  const oldToken = readRefreshToken(req);
+  if (oldToken) revokeRefreshToken(oldToken);
   res.cookie(REFRESH_COOKIE, createRefreshToken(id), {
     ...refreshCookieOptions,
     maxAge: REFRESH_TOKEN_TTL_MS,
@@ -59,14 +62,14 @@ authRoutes.post("/register", registerLimiter, requireJson, async (req, res) => {
 
   const user = await addUser(username, password);
   if (!user) return res.status(409).json({ error: "Username already taken" });
-  res.status(201).json(issueTokens(res, user));
+  res.status(201).json(issueTokens(req, res, user));
 });
 
 authRoutes.post("/login", loginLimiter, requireJson, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   const user = await checkPassword(username, password);
   if (!user) return res.status(401).json({ error: "Invalid username or password" });
-  res.json(issueTokens(res, user));
+  res.json(issueTokens(req, res, user));
 });
 
 // Exchanges a valid refresh token for a new access token. The refresh token is
@@ -79,7 +82,7 @@ authRoutes.post("/refresh", (req, res) => {
     res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
     return res.status(401).json({ error: "Not logged in" });
   }
-  res.json(issueTokens(res, user));
+  res.json(issueTokens(req, res, user));
 });
 
 authRoutes.post("/logout", (req, res) => {

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
-import type { AuthContext } from "@auth-app/auth-core";
+import { AccountSwitchedNotice, type AuthContext } from "@auth-app/auth-core";
 
 interface RouterContext {
   auth: AuthContext;
@@ -25,6 +25,7 @@ function RootLayout() {
     <>
       <main>
         <h1>Sample Auth App</h1>
+        <AccountSwitchedNotice />
         <Outlet />
       </main>
       <Suspense>

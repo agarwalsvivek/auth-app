@@ -1,9 +1,10 @@
 import { Route, Routes } from "react-router";
-import { RequireAuth, RequireGuest } from "./components/guards";
+import { RequireAuth, RequireGuest, RequireRole } from "./components/guards";
 import { Layout } from "./pages/Layout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { UsersPage } from "./pages/UsersPage";
 import { NotFound } from "./pages/NotFound";
 
 // Every route of the app, in one place. A guard route renders its child
@@ -14,6 +15,9 @@ export function App() {
       <Route element={<Layout />}>
         <Route element={<RequireAuth />}>
           <Route path="/" element={<HomePage />} />
+          <Route element={<RequireRole role="support" />}>
+            <Route path="/users" element={<UsersPage />} />
+          </Route>
         </Route>
         <Route element={<RequireGuest />}>
           <Route path="/login" element={<LoginPage />} />

@@ -5,7 +5,7 @@ A minimal username/password authentication demo with a React front end (Vite) an
 - [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`.
 - [`apps/api-java/`](apps/api-java/): Java, built with Spring Boot. See [Java API](#java-api).
 
-The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
+The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code, and the same users table, from [`libs/auth-core/`](libs/auth-core/):
 
 - [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
 - [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards. This is the default.
@@ -76,7 +76,7 @@ Make the first admin from the command line, after registering the account. This 
 npm run set-role -- bob admin
 ```
 
-After that, admins can change roles through the API. There is no page for it in the front ends yet. The last admin can't be deleted or given another role, so there is always at least one.
+After that, admins can change roles on the [Users page](#front-end), or through the API. The last admin can't be deleted or given another role, so there is always at least one.
 
 ### Local HTTPS (optional)
 
@@ -155,7 +155,9 @@ Usernames match in any case: `Bob` and `bob` are the same user (for the letters 
 
 Using the wrong method on one of these paths returns `405`. Sending a body without `Content-Type: application/json` to `/api/register`, `/api/login` or `PATCH /api/users/:id` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table above return only `{ error }`.
 
-Both APIs serve interactive docs (Swagger UI) at `/api/docs`. To call `/api/me` from there, log in with `/api/login`, then paste the `accessToken` into **Authorize**. `api-java` generates its docs from the code; for `api-node`, update [`openapi.ts`](apps/api-node/src/openapi.ts) when an endpoint changes.
+Both APIs serve interactive docs (Swagger UI) at `/api/docs`. To call the endpoints that need a Bearer token from there, log in with `/api/login`, then paste the `accessToken` into **Authorize**. `api-java` generates its docs from the code; for `api-node`, update [`openapi.ts`](apps/api-node/src/openapi.ts) when an endpoint changes.
+
+Typing the URL of an endpoint that needs a Bearer token, such as `/api/users`, into the address bar returns `401` "Not logged in", even if you're logged in to the app. [AUTH.md](AUTH.md#opening-an-api-url-in-the-browser) explains why, and what to use instead.
 
 ### Status codes
 
@@ -213,15 +215,16 @@ Spring and Express can also return codes that this code doesn't set, such as `50
 
 Both front ends have the same routes:
 
-| Path        | Access         | Notes                                                        |
-| ----------- | -------------- | ------------------------------------------------------------ |
-| `/`         | Logged in only | Welcome page; redirects to `/login?redirect=…` if logged out |
-| `/login`    | Logged out     | Redirects to `redirect` (or `/`) once logged in              |
-| `/register` | Logged out     | Same as `/login`                                             |
+| Path        | Access                | Notes                                                                                                             |
+| ----------- | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `/`         | Logged in only        | Welcome page; redirects to `/login?redirect=…` if logged out                                                      |
+| `/login`    | Logged out            | Redirects to `redirect` (or `/`) once logged in                                                                   |
+| `/register` | Logged out            | Same as `/login`                                                                                                  |
+| `/users`    | `support` and `admin` | Lists all users; admins can also change roles and delete users. Others are sent to `/`. The home page links to it |
 
 They differ only in how the routes and redirects are written:
 
-- **React Router** (`apps/react-router/`): all routes are listed in `App.tsx`. Two guard components in `components/guards.tsx` wrap them: `RequireAuth` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
+- **React Router** (`apps/react-router/`): all routes are listed in `App.tsx`. Three guard components in `components/guards.tsx` wrap them: `RequireAuth`, `RequireRole` and `RequireGuest`. Each reads the user with `useUser()` and returns `<Navigate>` to redirect, or `<Outlet />` to show the page. Because `useUser()` re-renders them whenever the session changes, a login or logout redirects on its own.
 - **TanStack Router** (`apps/tanstack-router/`): each file in `src/routes/` is a route, and the plugin generates `routeTree.gen.ts` from them. Guards are `beforeLoad` functions that read the user from the router context. When the session changes, `main.tsx` calls `router.invalidate()`, so the guards run again and redirect.
 
 ## Project structure
@@ -240,10 +243,13 @@ They differ only in how the routes and redirects are written:
 │   └── auth-core/                 # Nx project "auth-core", npm package @auth-app/auth-core
 │       └── src/
 │           ├── index.ts           # Public exports: import from "@auth-app/auth-core"
-│           ├── session.ts         # In-memory access token + current user store, useUser()
-│           ├── api.ts             # fetch wrapper: bearer token, 401 → refresh → retry
+│           ├── session.ts         # In-memory access token + current user store, useUser(), roles
+│           ├── api.ts             # fetch wrapper: bearer token, 401 → refresh → retry, lock shared by all tabs
 │           ├── auth.ts            # login / register / logout / restoreSession, TanStack router context
 │           ├── redirect.ts        # ?redirect= validation
+│           ├── users.ts           # API calls for managing users
+│           ├── UsersTable.tsx     # The Users page's table, used by both front ends
+│           ├── AccountSwitchedNotice.tsx  # "You're now logged in as … in another tab"
 │           └── index.css          # Base styles: import "@auth-app/auth-core/styles.css"
 └── apps/
     ├── api-node/                  # Nx project "api-node"
@@ -258,14 +264,14 @@ They differ only in how the routes and redirects are written:
     │   └── src/
     │       ├── main.tsx           # Restores session, renders <BrowserRouter>
     │       ├── App.tsx            # All routes, wrapped in guards
-    │       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, NotFound
-    │       └── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireGuest)
+    │       ├── pages/             # Layout, HomePage, LoginPage, RegisterPage, UsersPage, NotFound
+    │       └── components/        # AuthForm.tsx, guards.tsx (RequireAuth, RequireRole, RequireGuest)
     └── tanstack-router/           # Nx project "tanstack-router"
         ├── vite.config.ts         # TanStack Router plugin, HTTPS certs, /api proxy
         └── src/
             ├── main.tsx           # Restores session, creates router, renders
             ├── routeTree.gen.ts   # Generated by the router plugin. Don't edit.
-            ├── routes/            # __root.tsx, index.tsx, login.tsx, register.tsx
+            ├── routes/            # __root.tsx, index.tsx, login.tsx, register.tsx, users.tsx
             └── components/        # AuthForm.tsx
 ```
 

@@ -13,6 +13,11 @@ main {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
+/* Tables need more room than the forms. */
+main:has(table) {
+  max-width: 640px;
+}
+
 h1 {
   margin-top: 0;
   font-size: 1.4rem;
@@ -55,7 +60,57 @@ button:disabled {
   cursor: default;
 }
 
+button.danger {
+  padding: 0.25rem 0.75rem;
+  background: #b91c1c;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  padding: 0.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+}
+
+td.username {
+  overflow-wrap: anywhere;
+}
+
+select {
+  padding: 0.25rem;
+}
+
+/* On a phone, leave room for the delete buttons. */
+@media (max-width: 480px) {
+  .joined {
+    display: none;
+  }
+}
+
 .switch {
+  font-size: 0.9rem;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 1px solid #facc15;
+  border-radius: 4px;
+  background: #fefce8;
   font-size: 0.9rem;
 }
 

@@ -2,7 +2,7 @@
   "name": "@auth-app/auth-core",
   "private": true,
   "version": "1.0.0",
-  "description": "Router-agnostic auth code shared by both front ends: session store, API client, login/logout, redirect validation and base styles.",
+  "description": "Router-agnostic auth code shared by both front ends: session store, API client, login/logout, roles, users table, redirect validation and base styles.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -41,6 +41,11 @@ public class RefreshTokenService {
 			.map(Entry::userId);
 	}
 
+	// On logout, and when a new login replaces the browser's cookie.
+	void revoke(String token) {
+		entries.remove(hash(token));
+	}
+
 	private static String hash(String token) {
 		try {
 			MessageDigest sha256 = MessageDigest.getInstance("SHA-256");

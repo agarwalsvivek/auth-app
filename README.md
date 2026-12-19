@@ -120,7 +120,45 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 | POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                            |
 | GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                                                       |
 
-Using the wrong method on one of these paths returns `405`. Sending `/api/register` or `/api/login` a body without `Content-Type: application/json` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table return only `{ error }`.
+Using the wrong method on one of these paths returns `405`. Sending `/api/register` or `/api/login` a body without `Content-Type: application/json` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table above return only `{ error }`.
+
+### Status codes
+
+Every status code the two APIs set, and where it comes from:
+
+| Code                         | Request                                                                  | Returned when                                                                           | `api-java`                     | `api-node`                          |
+| ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------- |
+| `200` OK                     | `POST /api/login`                                                        | Username and password are correct                                                       | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `POST /api/refresh`                                                      | Refresh cookie is valid                                                                 | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `GET /api/me`                                                            | Access token is valid                                                                   | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `POST /api/logout`                                                       | Always, even if not logged in                                                           | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `GET` any non-API path                                                   | Front end is built                                                                      | [ClientConfig][java-client]    | [client.ts][node-client]            |
+| `201` Created                | `POST /api/register`                                                     | Account is created                                                                      | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `400` Bad Request            | `POST /api/register`                                                     | Username or password is missing, or the password is under 5 characters or over 72 bytes | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `400` Bad Request            | `api-java`: register and login. `api-node`: any request with a JSON body | Body isn't valid JSON                                                                   | [ErrorHandler][java-error]     | [app.ts][node-app]                  |
+| `401` Unauthorized           | `POST /api/login`                                                        | Username or password is wrong or missing                                                | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `401` Unauthorized           | `POST /api/refresh`                                                      | Refresh cookie is missing, expired or revoked                                           | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `401` Unauthorized           | `GET /api/me`                                                            | Access token is missing, invalid or expired                                             | [AuthController][java-auth]    | [requireAuth.ts][node-require-auth] |
+| `404` Not Found              | Unknown `/api/…` path                                                    | No such endpoint                                                                        | [ErrorHandler][java-error]     | [app.ts][node-app]                  |
+| `404` Not Found              | `GET` any non-API path                                                   | Front end isn't built                                                                   | [ErrorHandler][java-error]     | — (returns `503`)                   |
+| `405` Method Not Allowed     | Any of the five endpoints                                                | Wrong method, such as `GET /api/login`                                                  | Spring default                 | [authRoutes.ts][node-auth]          |
+| `409` Conflict               | `POST /api/register`                                                     | Username is already taken                                                               | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
+| `415` Unsupported Media Type | Register and login                                                       | Body isn't sent as `application/json`                                                   | Spring default                 | [authRoutes.ts][node-auth]          |
+| `429` Too Many Requests      | `POST /api/login`                                                        | More than 10 failed logins in 15 minutes from one IP                                    | [RateLimitConfig][java-limits] | [rateLimits.ts][node-limits]        |
+| `429` Too Many Requests      | `POST /api/register`                                                     | More than 10 attempts in 1 hour from one IP                                             | [RateLimitConfig][java-limits] | [rateLimits.ts][node-limits]        |
+| `503` Service Unavailable    | `GET` any non-API path                                                   | Front end isn't built                                                                   | — (returns `404`)              | [client.ts][node-client]            |
+
+Spring and Express can also return codes that this code doesn't set, such as `500` for an unexpected error, `304` for an unchanged file, or `413` from Express for a JSON body over 100 KB.
+
+[java-auth]: apps/api-java/src/main/java/com/authapp/api/AuthController.java
+[java-client]: apps/api-java/src/main/java/com/authapp/api/ClientConfig.java
+[java-error]: apps/api-java/src/main/java/com/authapp/api/ErrorHandler.java
+[java-limits]: apps/api-java/src/main/java/com/authapp/api/RateLimitConfig.java
+[node-app]: apps/api-node/src/app.ts
+[node-auth]: apps/api-node/src/authRoutes.ts
+[node-client]: apps/api-node/src/client.ts
+[node-limits]: apps/api-node/src/rateLimits.ts
+[node-require-auth]: apps/api-node/src/requireAuth.ts
 
 ## Security notes
 

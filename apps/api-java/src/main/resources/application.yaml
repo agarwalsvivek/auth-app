@@ -3,4 +3,4 @@ spring:
     name: api-java
 
 server:
-  port: 3001
+  port: ${PORT:3000} # same as api-node, so only one of them can run at a time

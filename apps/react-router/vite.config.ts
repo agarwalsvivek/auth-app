@@ -3,17 +3,17 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Reuse the Express server's mkcert certificates (certs/ at the repo root) so the dev server
-// is HTTPS too. The Express server uses HTTPS when these exist, so the proxy
+// Reuse the APIs' mkcert certificates (certs/ at the repo root) so the dev server
+// is HTTPS too. Both api-node and api-java use HTTPS when these exist, so the proxy
 // target follows the same rule.
 const certDir = path.resolve(import.meta.dirname, "../../certs");
 const keyFile = path.join(certDir, "localhost-key.pem");
 const certFile = path.join(certDir, "localhost.pem");
 const hasCerts = fs.existsSync(keyFile) && fs.existsSync(certFile);
 
+// Both APIs use the same port, so this reaches whichever one is running.
 const apiPort = process.env.API_PORT ?? "3000";
-// API_TARGET points at an API that doesn't follow that rule, such as api-java (always HTTP).
-const apiTarget = process.env.API_TARGET ?? `${hasCerts ? "https" : "http"}://localhost:${apiPort}`;
+const apiTarget = `${hasCerts ? "https" : "http"}://localhost:${apiPort}`;
 
 export default defineConfig({
   plugins: [react()],

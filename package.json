@@ -8,13 +8,10 @@
     "libs/*"
   ],
   "scripts": {
-    "dev": "nx run tanstack-router:dev",
-    "dev:react-router": "nx run react-router:dev",
-    "dev:api": "nx run api-node:dev",
-    "start": "nx run api-node:start",
-    "dev:java": "nx run tanstack-router:dev-java",
-    "dev:java:react-router": "nx run react-router:dev-java",
-    "dev:api-java": "nx run api-java:dev",
+    "dev:ui": "nx dev tanstack-router",
+    "dev:java": "node scripts/check-port.mjs && nx dev api-java",
+    "dev:node": "node scripts/check-port.mjs && nx dev api-node",
+    "start": "nx start api-node",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint",
     "typecheck": "nx run-many -t typecheck",

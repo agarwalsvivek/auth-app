@@ -1,5 +1,5 @@
 // Serves the React front end's production build. In development, run a Vite dev
-// server instead (npm run dev), which proxies /api here.
+// server instead (npm run dev:ui), which proxies /api here.
 import express, { Router } from "express";
 import fs from "fs";
 import path from "path";
@@ -18,7 +18,7 @@ client.get("/{*splat}", (_req, res) => {
       .status(503)
       .type("text")
       .send(
-        `Client not built. Run \`npm run build\` (builds apps/${CLIENT}/dist), or use \`npm run dev\` for development.`,
+        `Client not built. Run \`npm run build\` (builds apps/${CLIENT}/dist), or use \`npm run dev:ui\` for development.`,
       );
   }
   res.sendFile(clientIndex);

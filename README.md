@@ -2,7 +2,7 @@
 
 A minimal username/password authentication demo with a React front end (Vite) and a choice of two APIs:
 
-- [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`. This is the default. Its [README](apps/api-node/README.md) explains what each file does.
+- [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`.
 - [`apps/api-java/`](apps/api-java/): Java, built with Spring Boot. See [Java API](#java-api).
 
 The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
@@ -17,22 +17,30 @@ The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five p
 ## Requirements
 
 - Node.js 22.18 or later, or 23.6 or later on version 23 (the API's TypeScript runs directly, using Node's built-in type stripping)
-- JDK 21. Every `npm run` command that uses Nx needs it, even if you only use the Node API, because Nx reads the Java project through Gradle. Gradle itself is downloaded on first use.
+- JDK 21. Every command that uses Nx needs it, even if you only use the Node API, because Nx reads the Java project through Gradle. Gradle itself is downloaded on first use.
 
 ## Getting started
 
 ```bash
-npm install              # installs every project's dependencies (one root lockfile)
-npm run dev              # Node API (watch mode) + TanStack Router front end
-npm run dev:react-router # Node API (watch mode) + React Router front end
-npm run dev:api          # Node API only
+npm install            # installs every project's dependencies (one root lockfile)
 ```
 
-To use the Java API instead, run the commands in [Java API](#java-api).
+Run one API and the front end in separate terminals:
 
-Each front end's `dev` task depends on `api-node:dev`, so Nx starts the API first. You can also run tasks directly, for example `npx nx dev tanstack-router` or `npx nx build react-router`.
+```bash
+# Terminal 1: one of these
+npm run dev:java       # Java API, reloads when you save
+npm run dev:node       # Node API, reloads when you save
 
-Then open <http://localhost:5173> (or <https://localhost:5173> if you set up local HTTPS below). Vite proxies `/api` to the Express server on port 3000, so the browser sees a single origin and the refresh cookie works unchanged.
+# Terminal 2
+npm run dev:ui         # TanStack Router front end (for the React Router one: npx nx dev react-router)
+```
+
+Both APIs use port 3000, so only one can run at a time. If one is already running, `dev:java` and `dev:node` stop with an "address already in use" error. The front end works with whichever one is running, so you can switch APIs without restarting it.
+
+Then open <http://localhost:5173> (or <https://localhost:5173> if you set up local HTTPS below). Vite proxies `/api` to the API on port 3000, so the browser sees a single origin and the refresh cookie works unchanged.
+
+To run any task in a single project, use `npx nx <task> <project>`, for example `npx nx build react-router`.
 
 For a production-style run, build the client and let Express serve it:
 
@@ -46,7 +54,7 @@ CLIENT=react-router npm start  # serves apps/react-router/dist instead
 
 ### Local HTTPS (optional)
 
-If `certs/localhost.pem` and `certs/localhost-key.pem` exist, both the Express server and the Vite dev server run over HTTPS. Otherwise they use plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
+If `certs/localhost.pem` and `certs/localhost-key.pem` exist, both APIs and the Vite dev server run over HTTPS. Otherwise they use plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
 
 ```bash
 mkcert -install    # once per machine: trust mkcert's local CA
@@ -60,16 +68,15 @@ On WSL, run mkcert on **Windows** (for example `winget install FiloSottile.mkcer
 
 These are for `api-node` and the Vite dev servers. [Java API](#java-api) covers the ones `api-java` reads.
 
-| Variable     | Default                   | Purpose                                                                                                    |
-| ------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PORT`       | `3000`                    | Port the server listens on                                                                                 |
-| `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**                        |
-| `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy               |
-| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
-| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
-| `CLIENT`     | `tanstack-router`         | Which front end build `npm start` serves: `react-router` or `tanstack-router`                              |
-| `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)                    |
-| `API_TARGET` | —                         | Full URL the Vite dev server proxies `/api` to, instead of using `API_PORT`. The `dev-java` scripts set it |
+| Variable     | Default                   | Purpose                                                                                      |
+| ------------ | ------------------------- | -------------------------------------------------------------------------------------------- |
+| `PORT`       | `3000`                    | Port the server listens on                                                                   |
+| `JWT_SECRET` | `dev-only-change-me`      | Secret used to sign access tokens (HS256). **Required when `NODE_ENV=production`.**          |
+| `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
+| `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
+| `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
+| `CLIENT`     | `tanstack-router`         | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
+| `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
 
 Example:
 
@@ -82,22 +89,19 @@ JWT_SECRET="$(openssl rand -hex 32)" PORT=8080 npm start
 `apps/api-java/` is a Spring Boot version of `api-node` with the same endpoints, so either front end can run on it:
 
 ```bash
-npm run dev:java              # Java API + TanStack Router front end
-npm run dev:java:react-router # Java API + React Router front end
-npm run dev:api-java          # Java API only
+npm run dev:java
 ```
 
-The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds.
+It takes 10–20 seconds to start, and API calls from the front end fail until then.
 
 Saved Java changes go live in a few seconds, without restarting the command. Gradle recompiles the code (the `dev` target in [`project.json`](apps/api-java/project.json)), then Spring Boot DevTools restarts the app. Each restart clears the accounts and logins held in memory. If the code doesn't compile, the error appears in the terminal and API calls can fail until you fix it. Changes to `build.gradle` still need a manual restart.
 
-New to Spring? [`apps/api-java/README.md`](apps/api-java/README.md) explains what each file does, compares the refresh tokens and rate limits with `api-node`, and links to the Spring docs.
-
 It differs from `api-node` in these ways:
 
-- It listens on port 3001 and always uses plain HTTP, even if you set up local HTTPS. To change the port, set `SERVER_PORT` and update the `dev-java` script in each front end's `package.json`.
-- It serves only the API. `npm start` still runs `api-node`.
-- It reads `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
+- It always serves the TanStack Router build from `apps/tanstack-router/dist`, and ignores `CLIENT`. Run `npm run build` first to create or update it.
+- `npm start` runs `api-node`, not this API.
+- It looks for the HTTPS certificates only in `certs/`, and ignores `HTTPS_KEY` and `HTTPS_CERT`.
+- It reads `PORT`, `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
 - It rejects passwords longer than 72 bytes with a `400`, because bcrypt can't hash them.
 - It accepts an access token for up to 60 seconds after it expires, to allow for clock differences.
 - It doesn't read `X-Forwarded-For`. Behind a reverse proxy, all clients would share one rate limit, so configure that before deploying it.
@@ -153,7 +157,9 @@ They differ only in how the routes and redirects are written:
 ├── package.json                   # Workspace root: npm workspaces, nx, prettier, eslint + plugins
 ├── tsconfig.base.json             # Compiler options shared by every project's tsconfig
 ├── eslint.config.base.mjs         # Shared ESLint setup; each project's eslint.config.mjs extends it
-├── certs/                         # mkcert certificates (git-ignored), shared by the API and both dev servers
+├── certs/                         # mkcert certificates (git-ignored), shared by both APIs and both dev servers
+├── scripts/
+│   └── check-port.mjs             # Stops dev:java and dev:node if the API port is already in use
 ├── libs/
 │   └── auth-core/                 # Nx project "auth-core", npm package @auth-app/auth-core
 │       └── src/
@@ -169,7 +175,7 @@ They differ only in how the routes and redirects are written:
     │   └── src/                   # Express app, API routes, tokens, users, rate limits, config
     ├── api-java/                  # Nx project "api-java", built with Gradle
     │   ├── build.gradle           # Plugins and dependencies
-    │   └── src/main/java/         # AuthController, token services, rate limiter
+    │   └── src/main/java/         # AuthController, token services, rate limiter, front end build
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/

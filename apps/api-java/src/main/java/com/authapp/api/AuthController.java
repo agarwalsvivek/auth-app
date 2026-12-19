@@ -57,7 +57,6 @@ public class AuthController {
 	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body) {
 		String username = readString(body, "username");
 		String password = readString(body, "password");
-		System.out.println(">>>>> username   :" + username);
 
 		if (username.isEmpty() || password.isEmpty()) {
 			return error(HttpStatus.BAD_REQUEST, "Username and password required");

@@ -6,7 +6,6 @@ export const Route = createFileRoute("/login")({
   validateSearch: (search): { redirect?: string } => ({ redirect: safeRedirect(search.redirect) }),
   // Already logged in (including right after a successful login): leave.
   beforeLoad: ({ context, search }) => {
-    console.log("inside beforeLoad", context.auth);
     if (context.auth.user) throw redirect({ href: search.redirect ?? "/" });
   },
   component: LoginPage,

@@ -165,16 +165,7 @@ Spring and Express can also return codes that this code doesn't set, such as `50
 
 ## Security notes
 
-- Passwords are hashed with bcrypt (cost factor 10). Registration rejects passwords longer than 72 bytes, because bcrypt can't use the rest.
-- Login returns the same error for an unknown user and a wrong password, and runs bcrypt in both cases so they take about the same time. This keeps usernames from being enumerated through login. Registration still reveals whether a username is taken (`409`), but it is rate limited.
-- Login allows 10 failed attempts per 15 minutes, and registration allows 10 attempts per hour. Past the limit, the API returns `429` with a `Retry-After` header. Limits are per client IP, and the counts are kept in memory, so they reset when the server restarts.
-- In `api-node` with `NODE_ENV=production`, the client IP comes from the `X-Forwarded-For` header set by the reverse proxy. Don't expose the server directly in that mode: clients could fake the header and get around the limits.
-- JWTs are verified with an explicit `algorithms: ["HS256"]` allow-list, which blocks `alg: none` and algorithm-confusion attacks.
-- The access token is never written to `localStorage`, so an XSS bug can't read it from storage. The refresh cookie is `httpOnly` and `sameSite=strict`.
-- A logged-out user can still use an access token they already hold until it expires (at most 15 minutes). This is the usual trade-off of stateless JWTs.
-- React escapes rendered text, and the client never uses `dangerouslySetInnerHTML`, to avoid XSS.
-- The client restores the session once, before React renders, and all callers share one in-flight `/api/refresh` request. Because refresh tokens are single-use, two parallel refreshes (for example from React StrictMode running effects twice) would otherwise log the user out.
-- `?redirect=` values on `/login` and `/register` must be same-app paths, which blocks open redirects.
+[AUTH.md](AUTH.md) explains how authentication works: the two tokens, what the app protects against, its known limitations, and how to add a protected endpoint.
 
 ## Front end
 

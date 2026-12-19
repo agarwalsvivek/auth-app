@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import tools.jackson.databind.JsonNode;
 
 @RestController
@@ -47,6 +50,10 @@ public class AuthController {
 	}
 
 	@PostMapping("/register")
+	@ApiResponse(responseCode = "201", description = "Account created")
+	@ApiResponse(responseCode = "400", description = "Missing or invalid username or password")
+	@ApiResponse(responseCode = "409", description = "Username already taken")
+	@ApiResponse(responseCode = "429", description = "Too many sign-up attempts")
 	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body) {
 		String username = readString(body, "username");
 		String password = readString(body, "password");
@@ -72,6 +79,9 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
+	@ApiResponse(responseCode = "200", description = "Logged in")
+	@ApiResponse(responseCode = "401", description = "Invalid username or password")
+	@ApiResponse(responseCode = "429", description = "Too many failed logins")
 	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body) {
 		String username = readString(body, "username");
 		String password = readString(body, "password");
@@ -88,8 +98,10 @@ public class AuthController {
 
 	// Swaps a valid refresh token for a new access token and a new refresh token.
 	@PostMapping("/refresh")
+	@ApiResponse(responseCode = "200", description = "New tokens")
+	@ApiResponse(responseCode = "401", description = "Not logged in")
 	ResponseEntity<Map<String, String>> refresh(
-			@CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
+			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
 		return refreshTokenService.consume(refreshToken)
 			.map(username -> issueTokens(HttpStatus.OK, username))
 			.orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -98,8 +110,11 @@ public class AuthController {
 	}
 
 	@GetMapping("/me")
+	@SecurityRequirement(name = "bearer")
+	@ApiResponse(responseCode = "200", description = "The logged-in user")
+	@ApiResponse(responseCode = "401", description = "Not logged in")
 	ResponseEntity<Map<String, String>> me(
-			@RequestHeader(name = "Authorization", defaultValue = "") String authorization) {
+			@Parameter(hidden = true) @RequestHeader(name = "Authorization", defaultValue = "") String authorization) {
 		if (!authorization.startsWith("Bearer ")) {
 			return error(HttpStatus.UNAUTHORIZED, "Not logged in");
 		}
@@ -110,7 +125,7 @@ public class AuthController {
 
 	@PostMapping("/logout")
 	ResponseEntity<Map<String, Boolean>> logout(
-			@CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
+			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
 		refreshTokenService.consume(refreshToken); // so it can't be used again
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)) // deletes it

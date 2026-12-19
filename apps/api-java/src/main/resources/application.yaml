@@ -4,3 +4,10 @@ spring:
 
 server:
   port: ${PORT:3000} # same as api-node, so only one of them can run at a time
+
+springdoc:
+  api-docs:
+    path: /api/openapi
+    enabled: ${API_DOCS:true} # set API_DOCS=false in production
+  swagger-ui:
+    path: /api/docs

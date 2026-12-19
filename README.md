@@ -102,6 +102,7 @@ It differs from `api-node` in these ways:
 - `npm start` runs `api-node`, not this API.
 - It looks for the HTTPS certificates only in `certs/`, and ignores `HTTPS_KEY` and `HTTPS_CERT`.
 - It reads `PORT`, `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
+- It serves `/api/docs` even in production unless `API_DOCS=false` is set. `api-node` turns it off when `NODE_ENV=production`.
 - It accepts an access token for up to 60 seconds after it expires, to allow for clock differences.
 - It doesn't read `X-Forwarded-For`. Behind a reverse proxy, all clients would share one rate limit, so configure that before deploying it.
 
@@ -121,6 +122,8 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 | GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                                                       |
 
 Using the wrong method on one of these paths returns `405`. Sending `/api/register` or `/api/login` a body without `Content-Type: application/json` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table above return only `{ error }`.
+
+Both APIs serve interactive docs (Swagger UI) at `/api/docs`. To call `/api/me` from there, log in with `/api/login`, then paste the `accessToken` into **Authorize**. `api-java` generates its docs from the code; for `api-node`, update [`openapi.ts`](apps/api-node/src/openapi.ts) when an endpoint changes.
 
 ### Status codes
 

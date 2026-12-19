@@ -2,7 +2,7 @@
 
 A minimal username/password authentication demo with a React front end (Vite) and a choice of two APIs:
 
-- [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`. This is the default.
+- [`apps/api-node/`](apps/api-node/): TypeScript, built with Express, JSON Web Tokens (`jsonwebtoken`) and `bcryptjs`. This is the default. Its [README](apps/api-node/README.md) explains what each file does.
 - [`apps/api-java/`](apps/api-java/): Java, built with Spring Boot. See [Java API](#java-api).
 
 The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
@@ -16,7 +16,7 @@ The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five p
 
 ## Requirements
 
-- Node.js 22.18 or later, or 23.6 or later on version 23 (the API's `server.ts` runs directly, using Node's built-in type stripping)
+- Node.js 22.18 or later, or 23.6 or later on version 23 (the API's TypeScript runs directly, using Node's built-in type stripping)
 - JDK 21. Every `npm run` command that uses Nx needs it, even if you only use the Node API, because Nx reads the Java project through Gradle. Gradle itself is downloaded on first use.
 
 ## Getting started
@@ -165,7 +165,8 @@ They differ only in how the routes and redirects are written:
 │           └── index.css          # Base styles: import "@auth-app/auth-core/styles.css"
 └── apps/
     ├── api-node/                  # Nx project "api-node"
-    │   └── server.ts              # Express server, JWT auth, API routes, serves a front end's dist/
+    │   ├── server.ts              # Starts the HTTP or HTTPS server
+    │   └── src/                   # Express app, API routes, tokens, users, rate limits, config
     ├── api-java/                  # Nx project "api-java", built with Gradle
     │   ├── build.gradle           # Plugins and dependencies
     │   └── src/main/java/         # AuthController, token services, rate limiter
@@ -189,7 +190,7 @@ To add a dependency to one project, run `npm install <pkg> -w apps/<project>` fr
 
 `auth-core` has no build step: its `package.json` exports point at the TypeScript source, which each app's Vite and `tsc` compile directly, so edits hot-reload in both apps. It must not import from either router, so both apps can use it. Router-specific code, such as `AuthForm`'s links, stays in the apps.
 
-`api-node` has no build step either: Node runs `server.ts` directly by stripping its types. Node doesn't check them, so run `npm run typecheck` for that. Syntax that Node can't strip, such as enums, is a type error (`erasableSyntaxOnly`).
+`api-node` has no build step either: Node runs its `.ts` files directly by stripping the types. Node doesn't check them, so run `npm run typecheck` for that. Syntax that Node can't strip, such as enums, is a type error (`erasableSyntaxOnly`).
 
 ## Development
 

@@ -6,7 +6,7 @@
     "types": ["node"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    // Node runs server.ts directly by stripping its types, so syntax that needs
+    // Node runs the .ts files directly by stripping their types, so syntax that needs
     // compiling (enums, namespaces, parameter properties) must be an error.
     "erasableSyntaxOnly": true
   },

@@ -8,8 +8,8 @@
     "libs/*"
   ],
   "scripts": {
-    "dev": "nx run react-router:dev",
-    "dev:tanstack": "nx run tanstack-router:dev",
+    "dev": "nx run tanstack-router:dev",
+    "dev:react-router": "nx run react-router:dev",
     "dev:api": "nx run api-node:dev",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint",
@@ -18,8 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "start": "nx run api-node:start",
-    "dev:java": "nx run react-router:dev-java",
-    "dev:java:tanstack": "nx run tanstack-router:dev-java",
+    "dev:java": "nx run tanstack-router:dev-java",
+    "dev:java:react-router": "nx run react-router:dev-java",
     "dev:api-java": "nx run api-java:bootRun"
   },
   "keywords": [],

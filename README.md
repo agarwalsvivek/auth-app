@@ -8,7 +8,7 @@ A minimal username/password authentication demo with a React front end (Vite) an
 The front end exists twice, with the same UI, so you can compare two routers. Both use the same session, API and redirect code from [`libs/auth-core/`](libs/auth-core/):
 
 - [`apps/react-router/`](apps/react-router/): React Router, with routes declared as JSX and guards as small components. Start here if routing is new to you.
-- [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards.
+- [`apps/tanstack-router/`](apps/tanstack-router/): TanStack Router, with file-based routes and `beforeLoad` guards. This is the default.
 
 The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five projects: `api-node` (the Express server in `apps/api-node/`), `api-java` (a [Spring Boot version](#java-api) of it in `apps/api-java/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts (for `api-java`, its Gradle tasks) and caches `build`, `lint` and `typecheck`.
 
@@ -22,10 +22,10 @@ The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five p
 ## Getting started
 
 ```bash
-npm install          # installs every project's dependencies (one root lockfile)
-npm run dev          # Node API (watch mode) + React Router front end
-npm run dev:tanstack # Node API (watch mode) + TanStack Router front end
-npm run dev:api      # Node API only
+npm install              # installs every project's dependencies (one root lockfile)
+npm run dev              # Node API (watch mode) + TanStack Router front end
+npm run dev:react-router # Node API (watch mode) + React Router front end
+npm run dev:api          # Node API only
 ```
 
 To use the Java API instead, run the commands in [Java API](#java-api).
@@ -37,9 +37,9 @@ Then open <http://localhost:5173> (or <https://localhost:5173> if you set up loc
 For a production-style run, build the client and let Express serve it:
 
 ```bash
-npm run build                     # builds both front ends' dist/ folders, and builds and tests the Java API
-npm start                         # builds both clients if needed, then serves apps/react-router/dist and the API on port 3000
-CLIENT=tanstack-router npm start  # serves apps/tanstack-router/dist instead
+npm run build                  # builds both front ends' dist/ folders, and builds and tests the Java API
+npm start                      # builds both clients if needed, then serves apps/tanstack-router/dist and the API on port 3000
+CLIENT=react-router npm start  # serves apps/react-router/dist instead
 ```
 
 `npm start` loads variables from the root `.env` file if one exists. Copy `.env.example` to `.env` and fill in `JWT_SECRET`.
@@ -67,7 +67,7 @@ These are for `api-node` and the Vite dev servers. [Java API](#java-api) covers 
 | `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy               |
 | `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
 | `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)                        |
-| `CLIENT`     | `react-router`            | Which front end build `npm start` serves: `react-router` or `tanstack-router`                              |
+| `CLIENT`     | `tanstack-router`         | Which front end build `npm start` serves: `react-router` or `tanstack-router`                              |
 | `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)                    |
 | `API_TARGET` | —                         | Full URL the Vite dev server proxies `/api` to, instead of using `API_PORT`. The `dev-java` scripts set it |
 
@@ -82,9 +82,9 @@ JWT_SECRET="$(openssl rand -hex 32)" PORT=8080 npm start
 `apps/api-java/` is a Spring Boot version of `api-node` with the same endpoints, so either front end can run on it:
 
 ```bash
-npm run dev:java          # Java API + React Router front end
-npm run dev:java:tanstack # Java API + TanStack Router front end
-npm run dev:api-java      # Java API only
+npm run dev:java              # Java API + TanStack Router front end
+npm run dev:java:react-router # Java API + React Router front end
+npm run dev:api-java          # Java API only
 ```
 
 The front end is ready before the Java API is, so API calls fail for the first 10–20 seconds. Restart the command after changing Java code.

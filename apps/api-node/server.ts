@@ -49,7 +49,7 @@ app.use(cookieParser());
 // UI, one per router; CLIENT picks which one's dist/ to serve. In development,
 // run a Vite dev server instead (npm run dev), which proxies /api here.
 const clients = ["react-router", "tanstack-router"];
-const client = process.env.CLIENT || "react-router";
+const client = process.env.CLIENT || "tanstack-router";
 if (!clients.includes(client)) {
   console.error(`CLIENT must be one of: ${clients.join(", ")}`);
   process.exit(1);

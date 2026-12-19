@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch server.ts",
     "start": "node --env-file-if-exists=../../.env server.ts",
+    "set-role": "node --env-file-if-exists=../../.env setRole.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint ."
   },

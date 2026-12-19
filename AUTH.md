@@ -16,7 +16,7 @@ Both APIs, [`api-node`](apps/api-node/) and [`api-java`](apps/api-java/), work t
 | **Stored in browser**  | JavaScript memory only                    | `httpOnly`, `sameSite=strict` cookie |
 | **Stored on server**   | Not stored; only its signature is checked | SHA-256 hash, in memory              |
 | **How it's sent**      | `Authorization: Bearer <token>` header    | By the browser, only to `/api` paths |
-| **Can it be revoked?** | No, it works until it expires             | Yes, by logging out or using it      |
+| **Can it be revoked?** | Only by deleting the user                 | Yes, by logging out or using it      |
 
 Page scripts can't read the long-lived token, and the one they can read expires quickly.
 
@@ -32,8 +32,8 @@ sequenceDiagram
     A-->>B: Access token in body, refresh token in cookie
 
     B->>A: GET /api/me (Bearer access token)
-    A->>A: Verify JWT signature and expiry
-    A-->>B: 200 { username }
+    A->>A: Verify JWT signature and expiry, then load the user
+    A-->>B: 200 { username, role }
 
     Note over B,A: 15 minutes later, the access token has expired
     B->>A: GET /api/me (expired token)
@@ -42,10 +42,10 @@ sequenceDiagram
     A->>A: Delete old refresh token, create a new one
     A-->>B: New access token and new cookie
     B->>A: GET /api/me (new token)
-    A-->>B: 200 { username }
+    A-->>B: 200 { username, role }
 ```
 
-**Register** works like login, but creates the account first. The user is logged in straight away.
+**Register** works like login, but first saves the account (username and bcrypt hash) in the SQLite database that both APIs share. The user is logged in straight away.
 
 **Refresh and retry** happens inside the client's `api()` function, so callers don't handle it. The front ends don't call a protected endpoint yet, so for now only page reloads trigger a refresh.
 
@@ -55,6 +55,17 @@ sequenceDiagram
 
 **Logout** deletes the refresh token on the server and clears the cookie and the client's session.
 
+## Roles
+
+Each user has one role: `user`, `support` or `admin`. The [README](README.md#roles) lists what each can do. The API enforces them like this:
+
+- **The role isn't in the access token.** The API loads the user from the database on every protected request, so changing a role or deleting a user takes effect at once, not when the token expires.
+- **Sign-up always gives the role `user`.** The API ignores a role in the request, so the first admin has to be made with `npm run set-role`.
+- **There is always an admin.** The database change itself checks this, so even two admins demoting each other at the same moment can't leave none.
+- **Tokens hold the user's id, not their name.** Ids are never reused, so if someone signs up with a deleted user's name, the old tokens don't work on the new account.
+
+To add a role, add it to `ROLES` in [users.ts](apps/api-node/src/users.ts) and to [Role.java](apps/api-java/src/main/java/com/authapp/api/Role.java), in the same position. The order matters, because each role can do everything that the ones before it can.
+
 ## Where the code is
 
 | Job                          | `api-node` (in `src/`)                             | `api-java`                                                                                  |
@@ -62,9 +73,14 @@ sequenceDiagram
 | Endpoints and refresh cookie | [authRoutes.ts](apps/api-node/src/authRoutes.ts)   | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
 | Access tokens                | [tokens.ts](apps/api-node/src/tokens.ts)           | [TokenService](apps/api-java/src/main/java/com/authapp/api/TokenService.java)               |
 | Refresh tokens               | [tokens.ts](apps/api-node/src/tokens.ts)           | [RefreshTokenService](apps/api-java/src/main/java/com/authapp/api/RefreshTokenService.java) |
-| Access token check           | [requireAuth.ts](apps/api-node/src/requireAuth.ts) | `me()` in [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java) |
-| Users and password hashing   | [users.ts](apps/api-node/src/users.ts)             | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
+| Access token and role checks | [requireAuth.ts](apps/api-node/src/requireAuth.ts) | [AuthInterceptor](apps/api-java/src/main/java/com/authapp/api/AuthInterceptor.java)         |
+| Managing users               | [userRoutes.ts](apps/api-node/src/userRoutes.ts)   | [UserController](apps/api-java/src/main/java/com/authapp/api/UserController.java)           |
+| Users                        | [users.ts](apps/api-node/src/users.ts)             | [UserStore](apps/api-java/src/main/java/com/authapp/api/UserStore.java)                     |
+| Password hashing             | [users.ts](apps/api-node/src/users.ts)             | [AuthController](apps/api-java/src/main/java/com/authapp/api/AuthController.java)           |
+| Database connection          | [db.ts](apps/api-node/src/db.ts)                   | [application.yaml](apps/api-java/src/main/resources/application.yaml)                       |
 | Rate limits                  | [rateLimits.ts](apps/api-node/src/rateLimits.ts)   | [RateLimitConfig](apps/api-java/src/main/java/com/authapp/api/RateLimitConfig.java)         |
+
+Both APIs create their tables from [schema.sql](data/schema.sql).
 
 On the client:
 
@@ -81,42 +97,53 @@ On the client:
 
 **New endpoints are public by default in both APIs.** The page guards only decide which page is shown, so they don't protect data. Every endpoint that needs a logged-in user must check the access token itself.
 
-In `api-node`, add `requireAuth` to the route. It returns `401` for a missing or invalid token, and otherwise sets `req.user` to the username:
+In `api-node`, add `requireAuth` to the route. It returns `401` for a missing or invalid token, and otherwise sets `req.user`. To also require a role, add `requireRole` after it, which returns `403` if the user's role is too low:
 
 ```ts
 authRoutes.get("/orders", requireAuth, (req, res) => {
-  res.json({ owner: req.user });
+  res.json({ owner: req.user?.username });
 });
+authRoutes.get("/reports", requireAuth, requireRole("support"), (req, res) => { ... });
 ```
 
-In `api-java`, there is no equivalent yet. It uses Spring Security's bcrypt and JWT libraries, but not its filter chain, so `me()` checks the header by hand. Before adding more protected endpoints, move that check somewhere shared, such as an interceptor.
+In `api-java`, add `@RequireRole` to the controller method. It does both checks, so use `Role.user` to allow any logged-in user. Add a `@RequestAttribute` parameter if you need the user:
+
+```java
+@GetMapping("/orders")
+@RequireRole(Role.user)
+Map<String, String> orders(@Parameter(hidden = true) @RequestAttribute UserStore.User user) {
+	return Map.of("owner", user.username());
+}
+```
 
 In the front end, call the endpoint with `api()` from `@auth-app/auth-core`, not `fetch`. It adds the token and handles refreshing.
 
 ## What it protects against
 
-| Threat                   | Protection                                                                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stolen password database | Passwords are hashed with bcrypt (cost 10), and refresh tokens with SHA-256. Registration rejects passwords over 72 bytes, because bcrypt can't use the rest                |
-| Password guessing        | 10 failed logins per 15 minutes, per IP. Past the limit, the API returns `429` with a `Retry-After` header                                                                  |
-| Mass sign-ups            | 10 attempts per hour, per IP                                                                                                                                                |
-| Finding valid usernames  | Login gives the same error and does the same bcrypt work whether or not the user exists. Registration still reveals it                                                      |
-| Forged JWTs              | Only HS256 is accepted, which blocks `alg: none` and algorithm confusion                                                                                                    |
-| Token theft through XSS  | The refresh cookie is `httpOnly`, and the access token is never written to `localStorage`. React escapes rendered text, and the client never uses `dangerouslySetInnerHTML` |
-| CSRF                     | The cookie is `sameSite=strict`, and protected endpoints need a header that other sites can't send                                                                          |
-| Open redirects           | `?redirect=` must be a path inside the app                                                                                                                                  |
+| Threat                         | Protection                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stolen password database       | Passwords are hashed with bcrypt (cost 10), and refresh tokens with SHA-256. Registration rejects passwords over 72 bytes, because bcrypt can't use the rest                |
+| Password guessing              | 10 failed logins per 15 minutes, per IP. Past the limit, the API returns `429` with a `Retry-After` header                                                                  |
+| Mass sign-ups                  | 10 attempts per hour, per IP                                                                                                                                                |
+| Finding valid usernames        | Login gives the same error and does the same bcrypt work whether or not the user exists. Registration still reveals it                                                      |
+| Lookalike usernames            | `Bob` and `bob` count as the same username, so nobody can register a copy of a name in a different case                                                                     |
+| Users giving themselves a role | Only admins can change roles, and sign-up ignores a role in the request                                                                                                     |
+| Forged JWTs                    | Only HS256 is accepted, which blocks `alg: none` and algorithm confusion                                                                                                    |
+| Token theft through XSS        | The refresh cookie is `httpOnly`, and the access token is never written to `localStorage`. React escapes rendered text, and the client never uses `dangerouslySetInnerHTML` |
+| CSRF                           | The cookie is `sameSite=strict`, and protected endpoints need a header that other sites can't send                                                                          |
+| Open redirects                 | `?redirect=` must be a path inside the app                                                                                                                                  |
 
 ## Known limitations
 
 This is a demo. Fix these before using it for anything real:
 
 - **Default secret:** without `JWT_SECRET`, `api-node` signs tokens with a default that is visible in the source code, so anyone could forge one. It refuses to start this way only when `NODE_ENV=production`. `api-java` generates a random secret instead.
-- **In-memory storage:** users, refresh tokens and rate limit counts are lost on restart, and can't be shared between several servers.
+- **In-memory storage:** refresh tokens and rate limit counts are lost on restart, and can't be shared between several servers. Users are kept, but in a SQLite file that only one machine can use.
 - **Client IPs behind a proxy:** with `NODE_ENV=production`, `api-node` takes the client IP from the `X-Forwarded-For` header set by the reverse proxy. Don't expose it directly in that mode, because clients could fake the header and get around the rate limits. `api-java` ignores the header, so behind a proxy all clients would share one limit.
 - **Several tabs:** each tab refreshes on its own. If two tabs refresh at the same moment, they send the same single-use token, and the user can be logged out.
 - **Stolen refresh tokens:** a used token is rejected, but using one twice doesn't revoke the user's other sessions, even though it can be a sign of theft.
 - **No security headers:** neither API sets any, such as a Content Security Policy.
-- **No account features:** there is no password reset, email verification, multi-factor login, roles or "log out everywhere".
+- **No account features:** there is no password reset, email verification, multi-factor login or "log out everywhere".
 
 ## Settings
 
@@ -124,6 +151,7 @@ This is a demo. Fix these before using it for anything real:
 | --------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `JWT_SECRET`          | `.env`                                                                          | Signs access tokens. `api-java` needs at least 32 characters. Changing it invalidates every access token |
 | `NODE_ENV=production` | `.env`                                                                          | Marks the refresh cookie `secure`. `api-node` also requires `JWT_SECRET` and trusts one proxy            |
+| `DB_PATH`             | `.env`                                                                          | SQLite database file. The default is `data/auth.db`; a relative path is resolved from the API's folder   |
 | Token lifetimes       | [config.ts](apps/api-node/src/config.ts), `TokenService`, `RefreshTokenService` | 15 minutes and 7 days. Change them in both APIs                                                          |
 
 Generate a secret with `openssl rand -hex 32`.

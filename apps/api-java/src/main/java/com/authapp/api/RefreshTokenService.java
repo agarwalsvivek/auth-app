@@ -18,27 +18,27 @@ public class RefreshTokenService {
 
 	static final Duration TTL = Duration.ofDays(7);
 
-	private record Entry(String username, Instant expiresAt) {
+	private record Entry(long userId, Instant expiresAt) {
 	}
 
 	// Keyed by the token's SHA-256 hash, so the tokens themselves are never stored.
 	private final Map<String, Entry> entries = new ConcurrentHashMap<>();
 	private final SecureRandom random = new SecureRandom();
 
-	String create(String username) {
+	String create(long userId) {
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String token = HexFormat.of().formatHex(bytes);
-		entries.put(hash(token), new Entry(username, Instant.now().plus(TTL)));
+		entries.put(hash(token), new Entry(userId, Instant.now().plus(TTL)));
 		return token;
 	}
 
-	// Returns the token's username, or empty if it is unknown or expired. Each token
+	// Returns the token's user id, or empty if it is unknown or expired. Each token
 	// works once: remove() finds and deletes it in one step.
-	Optional<String> consume(String token) {
+	Optional<Long> consume(String token) {
 		return Optional.ofNullable(entries.remove(hash(token)))
 			.filter(entry -> entry.expiresAt().isAfter(Instant.now()))
-			.map(Entry::username);
+			.map(Entry::userId);
 	}
 
 	private static String hash(String token) {

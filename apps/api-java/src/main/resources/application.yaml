@@ -1,6 +1,13 @@
 spring:
   application:
     name: api-java
+  # The same database as api-node. Paths are relative to apps/api-java, where Gradle runs the app.
+  datasource:
+    url: jdbc:sqlite:${DB_PATH:../../data/auth.db}
+  sql:
+    init:
+      mode: always # the default is to create tables only in in-memory databases
+      schema-locations: file:../../data/schema.sql
 
 server:
   port: ${PORT:3000} # same as api-node, so only one of them can run at a time

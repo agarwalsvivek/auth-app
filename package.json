@@ -12,6 +12,7 @@
     "dev:java": "node scripts/check-port.mjs && nx dev api-java",
     "dev:node": "node scripts/check-port.mjs && nx dev api-node",
     "start": "nx start api-node",
+    "set-role": "npm run -s set-role -w api-node --",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint",
     "typecheck": "nx run-many -t typecheck",

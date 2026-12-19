@@ -7,6 +7,7 @@ import { authRoutes } from "./authRoutes.ts";
 import { client } from "./client.ts";
 import { isProd } from "./config.ts";
 import { openapi } from "./openapi.ts";
+import { userRoutes } from "./userRoutes.ts";
 
 export const app = express();
 
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api", authRoutes);
+app.use("/api/users", userRoutes);
 if (!isProd) app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openapi));
 // Unknown API routes get a JSON 404, not the SPA's HTML.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));

@@ -12,7 +12,7 @@ The front end exists twice, with the same UI, so you can compare two routers. Bo
 
 The repo is an [Nx](https://nx.dev) monorepo using npm workspaces. It has five projects: `api-node` (the Express server in `apps/api-node/`), `api-java` (a [Spring Boot version](#java-api) of it in `apps/api-java/`), `react-router`, `tanstack-router`, and `auth-core` (the shared library in `libs/auth-core/`). Nx runs each project's `package.json` scripts (for `api-java`, its Gradle tasks) and caches `build`, `lint` and `typecheck`.
 
-> **Note:** Users and refresh tokens are stored in memory, so every account and login is lost when the server restarts. This is a learning/demo project, not production-ready auth.
+> **Note:** Accounts are saved in a local [SQLite database](#database). Refresh tokens are stored in memory, so everyone has to log in again when the server restarts. This is a learning/demo project, not production-ready auth.
 
 ## Requirements
 
@@ -52,6 +52,32 @@ CLIENT=react-router npm start  # serves apps/react-router/dist instead
 
 `npm start` loads variables from the root `.env` file if one exists. Copy `.env.example` to `.env` and fill in `JWT_SECRET`.
 
+### Database
+
+Both APIs save registered users in the same SQLite file, `data/auth.db`, so an account created with one works with the other. There is nothing to install or set up: the API creates the file when it starts. It is git-ignored.
+
+[`data/schema.sql`](data/schema.sql) defines the `users` table, and both APIs run it at startup. It only creates tables that don't exist yet, so after changing a table, update the existing file yourself or delete it.
+
+To start again with no accounts, stop the API and delete `data/auth.db`.
+
+### Roles
+
+Every user has one role. Each role can do everything that the ones above it can:
+
+| Role      | Can do                                   |
+| --------- | ---------------------------------------- |
+| `user`    | Use the app. Every new account gets this |
+| `support` | List all users                           |
+| `admin`   | Change roles and delete users            |
+
+Make the first admin from the command line, after registering the account. This works with either API, even while it is running:
+
+```bash
+npm run set-role -- bob admin
+```
+
+After that, admins can change roles through the API. There is no page for it in the front ends yet. The last admin can't be deleted or given another role, so there is always at least one.
+
 ### Local HTTPS (optional)
 
 If `certs/localhost.pem` and `certs/localhost-key.pem` exist, both APIs and the Vite dev server run over HTTPS. Otherwise they use plain HTTP. Generate the certificates with [mkcert](https://github.com/FiloSottile/mkcert):
@@ -75,6 +101,7 @@ These are for `api-node` and the Vite dev servers. [Java API](#java-api) covers 
 | `NODE_ENV`   | —                         | Set to `production` to require `JWT_SECRET`, mark cookies `secure` and trust the first proxy |
 | `HTTPS_KEY`  | `certs/localhost-key.pem` | TLS private key for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
 | `HTTPS_CERT` | `certs/localhost.pem`     | TLS certificate for local HTTPS (a relative path is resolved from `apps/api-node/`)          |
+| `DB_PATH`    | `data/auth.db`            | SQLite database file (a relative path is resolved from `apps/api-node/`)                     |
 | `CLIENT`     | `tanstack-router`         | Which front end build `npm start` serves: `react-router` or `tanstack-router`                |
 | `API_PORT`   | `3000`                    | Port the Vite dev server proxies `/api` to (set it if you change `PORT` in development)      |
 
@@ -94,14 +121,14 @@ npm run dev:java
 
 It takes 10–20 seconds to start, and API calls from the front end fail until then.
 
-Saved Java changes go live in a few seconds, without restarting the command. Gradle recompiles the code (the `dev` target in [`project.json`](apps/api-java/project.json)), then Spring Boot DevTools restarts the app. Each restart clears the accounts and logins held in memory. If the code doesn't compile, the error appears in the terminal and API calls can fail until you fix it. Changes to `build.gradle` still need a manual restart.
+Saved Java changes go live in a few seconds, without restarting the command. Gradle recompiles the code (the `dev` target in [`project.json`](apps/api-java/project.json)), then Spring Boot DevTools restarts the app. Each restart logs everyone out, because refresh tokens are held in memory. If the code doesn't compile, the error appears in the terminal and API calls can fail until you fix it. Changes to `build.gradle` still need a manual restart.
 
 It differs from `api-node` in these ways:
 
 - It always serves the TanStack Router build from `apps/tanstack-router/dist`, and ignores `CLIENT`. Run `npm run build` first to create or update it.
 - `npm start` runs `api-node`, not this API.
 - It looks for the HTTPS certificates only in `certs/`, and ignores `HTTPS_KEY` and `HTTPS_CERT`.
-- It reads `PORT`, `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
+- It reads `PORT`, `DB_PATH`, `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
 - It serves `/api/docs` even in production unless `API_DOCS=false` is set. `api-node` turns it off when `NODE_ENV=production`.
 - It accepts an access token for up to 60 seconds after it expires, to allow for clock differences.
 - It doesn't read `X-Forwarded-For`. Behind a reverse proxy, all clients would share one rate limit, so configure that before deploying it.
@@ -113,15 +140,20 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - **Access token:** a JWT signed with HS256 that expires after 15 minutes. It is returned in the response body and sent as `Authorization: Bearer <token>`. The front end keeps it in memory only.
 - **Refresh token:** a random opaque value in the `refresh_token` cookie (`httpOnly`, `sameSite=strict`, `path=/api`). It lasts 7 days. Only its SHA-256 hash is stored on the server. Each refresh replaces it with a new one, and logout revokes it.
 
-| Method | Path            | Body                     | Responses                                                                                                                                                   |
-| ------ | --------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 5 chars or > 72 bytes / invalid JSON · `409` username taken · `429` too many attempts |
-| POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `400` invalid JSON · `401` invalid username or password · `429` too many failed logins                                  |
-| POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                                              |
-| POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                            |
-| GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                                                       |
+| Method | Path             | Body                     | Responses                                                                                                                                                         |
+| ------ | ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/register`  | `{ username, password }` | `201` `{ username, role, accessToken }` · `400` missing fields / password < 5 chars or > 72 bytes / invalid JSON · `409` username taken · `429` too many attempts |
+| POST   | `/api/login`     | `{ username, password }` | `200` `{ username, role, accessToken }` · `400` invalid JSON · `401` invalid username or password · `429` too many failed logins                                  |
+| POST   | `/api/refresh`   | — (uses refresh cookie)  | `200` `{ username, role, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                                              |
+| POST   | `/api/logout`    | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                                  |
+| GET    | `/api/me`        | — (Bearer token)         | `200` `{ username, role }` · `401` missing or invalid token                                                                                                       |
+| GET    | `/api/users`     | — (Bearer token)         | `200` `[{ id, username, role, createdAt }]` · `401` · `403` below `support`                                                                                       |
+| PATCH  | `/api/users/:id` | `{ role }`               | `200` the changed user · `400` unknown role · `401` · `403` not an `admin` · `404` no such user · `409` last admin                                                |
+| DELETE | `/api/users/:id` | — (Bearer token)         | `200` `{ ok: true }` · `401` · `403` not an `admin` · `404` no such user · `409` last admin                                                                       |
 
-Using the wrong method on one of these paths returns `405`. Sending `/api/register` or `/api/login` a body without `Content-Type: application/json` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table above return only `{ error }`.
+Usernames match in any case: `Bob` and `bob` are the same user (for the letters A–Z only, so `É` and `é` still differ). Responses return the username as it was registered.
+
+Using the wrong method on one of these paths returns `405`. Sending a body without `Content-Type: application/json` to `/api/register`, `/api/login` or `PATCH /api/users/:id` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table above return only `{ error }`.
 
 Both APIs serve interactive docs (Swagger UI) at `/api/docs`. To call `/api/me` from there, log in with `/api/login`, then paste the `accessToken` into **Authorize**. `api-java` generates its docs from the code; for `api-node`, update [`openapi.ts`](apps/api-node/src/openapi.ts) when an endpoint changes.
 
@@ -129,39 +161,49 @@ Both APIs serve interactive docs (Swagger UI) at `/api/docs`. To call `/api/me` 
 
 Every status code the two APIs set, and where it comes from:
 
-| Code                         | Request                                                                  | Returned when                                                                           | `api-java`                     | `api-node`                          |
-| ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------- |
-| `200` OK                     | `POST /api/login`                                                        | Username and password are correct                                                       | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `200` OK                     | `POST /api/refresh`                                                      | Refresh cookie is valid                                                                 | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `200` OK                     | `GET /api/me`                                                            | Access token is valid                                                                   | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `200` OK                     | `POST /api/logout`                                                       | Always, even if not logged in                                                           | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `200` OK                     | `GET` any non-API path                                                   | Front end is built                                                                      | [ClientConfig][java-client]    | [client.ts][node-client]            |
-| `201` Created                | `POST /api/register`                                                     | Account is created                                                                      | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `400` Bad Request            | `POST /api/register`                                                     | Username or password is missing, or the password is under 5 characters or over 72 bytes | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `400` Bad Request            | `api-java`: register and login. `api-node`: any request with a JSON body | Body isn't valid JSON                                                                   | [ErrorHandler][java-error]     | [app.ts][node-app]                  |
-| `401` Unauthorized           | `POST /api/login`                                                        | Username or password is wrong or missing                                                | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `401` Unauthorized           | `POST /api/refresh`                                                      | Refresh cookie is missing, expired or revoked                                           | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `401` Unauthorized           | `GET /api/me`                                                            | Access token is missing, invalid or expired                                             | [AuthController][java-auth]    | [requireAuth.ts][node-require-auth] |
-| `404` Not Found              | Unknown `/api/…` path                                                    | No such endpoint                                                                        | [ErrorHandler][java-error]     | [app.ts][node-app]                  |
-| `404` Not Found              | `GET` any non-API path                                                   | Front end isn't built                                                                   | [ErrorHandler][java-error]     | — (returns `503`)                   |
-| `405` Method Not Allowed     | Any of the five endpoints                                                | Wrong method, such as `GET /api/login`                                                  | Spring default                 | [authRoutes.ts][node-auth]          |
-| `409` Conflict               | `POST /api/register`                                                     | Username is already taken                                                               | [AuthController][java-auth]    | [authRoutes.ts][node-auth]          |
-| `415` Unsupported Media Type | Register and login                                                       | Body isn't sent as `application/json`                                                   | Spring default                 | [authRoutes.ts][node-auth]          |
-| `429` Too Many Requests      | `POST /api/login`                                                        | More than 10 failed logins in 15 minutes from one IP                                    | [RateLimitConfig][java-limits] | [rateLimits.ts][node-limits]        |
-| `429` Too Many Requests      | `POST /api/register`                                                     | More than 10 attempts in 1 hour from one IP                                             | [RateLimitConfig][java-limits] | [rateLimits.ts][node-limits]        |
-| `503` Service Unavailable    | `GET` any non-API path                                                   | Front end isn't built                                                                   | — (returns `404`)              | [client.ts][node-client]            |
+| Code                         | Request                                                                                   | Returned when                                                                           | `api-java`                          | `api-node`                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------- |
+| `200` OK                     | `POST /api/login`                                                                         | Username and password are correct                                                       | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `POST /api/refresh`                                                                       | Refresh cookie is valid                                                                 | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `GET /api/me`                                                                             | Access token is valid                                                                   | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `POST /api/logout`                                                                        | Always, even if not logged in                                                           | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `200` OK                     | `GET` any non-API path                                                                    | Front end is built                                                                      | [ClientConfig][java-client]         | [client.ts][node-client]            |
+| `200` OK                     | `GET /api/users`                                                                          | Caller is `support` or `admin`                                                          | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `200` OK                     | `PATCH` or `DELETE /api/users/:id`                                                        | User is changed or deleted                                                              | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `201` Created                | `POST /api/register`                                                                      | Account is created                                                                      | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `400` Bad Request            | `POST /api/register`                                                                      | Username or password is missing, or the password is under 5 characters or over 72 bytes | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `400` Bad Request            | `PATCH /api/users/:id`                                                                    | Role is missing or unknown                                                              | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `400` Bad Request            | `api-java`: register, login and changing a role. `api-node`: any request with a JSON body | Body isn't valid JSON                                                                   | [ErrorHandler][java-error]          | [app.ts][node-app]                  |
+| `401` Unauthorized           | `POST /api/login`                                                                         | Username or password is wrong or missing                                                | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `401` Unauthorized           | `POST /api/refresh`                                                                       | Refresh cookie is missing, expired or revoked                                           | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `401` Unauthorized           | `/api/me` and `/api/users`                                                                | Access token is missing, invalid or expired, or its user was deleted                    | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
+| `403` Forbidden              | `/api/users`                                                                              | User's role is too low                                                                  | [AuthInterceptor][java-interceptor] | [requireAuth.ts][node-require-auth] |
+| `404` Not Found              | `PATCH` or `DELETE /api/users/:id`                                                        | No such user                                                                            | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `404` Not Found              | Unknown `/api/…` path                                                                     | No such endpoint                                                                        | [ErrorHandler][java-error]          | [app.ts][node-app]                  |
+| `404` Not Found              | `GET` any non-API path                                                                    | Front end isn't built                                                                   | [ErrorHandler][java-error]          | — (returns `503`)                   |
+| `405` Method Not Allowed     | Any endpoint                                                                              | Wrong method, such as `GET /api/login`                                                  | Spring default                      | [httpErrors.ts][node-http-errors]   |
+| `409` Conflict               | `POST /api/register`                                                                      | Username is already taken                                                               | [AuthController][java-auth]         | [authRoutes.ts][node-auth]          |
+| `409` Conflict               | `PATCH` or `DELETE /api/users/:id`                                                        | It would leave no admin                                                                 | [UserController][java-users]        | [userRoutes.ts][node-users]         |
+| `415` Unsupported Media Type | Register, login and changing a role                                                       | Body isn't sent as `application/json`                                                   | Spring default                      | [httpErrors.ts][node-http-errors]   |
+| `429` Too Many Requests      | `POST /api/login`                                                                         | More than 10 failed logins in 15 minutes from one IP                                    | [RateLimitConfig][java-limits]      | [rateLimits.ts][node-limits]        |
+| `429` Too Many Requests      | `POST /api/register`                                                                      | More than 10 attempts in 1 hour from one IP                                             | [RateLimitConfig][java-limits]      | [rateLimits.ts][node-limits]        |
+| `503` Service Unavailable    | `GET` any non-API path                                                                    | Front end isn't built                                                                   | — (returns `404`)                   | [client.ts][node-client]            |
 
 Spring and Express can also return codes that this code doesn't set, such as `500` for an unexpected error, `304` for an unchanged file, or `413` from Express for a JSON body over 100 KB.
 
 [java-auth]: apps/api-java/src/main/java/com/authapp/api/AuthController.java
 [java-client]: apps/api-java/src/main/java/com/authapp/api/ClientConfig.java
 [java-error]: apps/api-java/src/main/java/com/authapp/api/ErrorHandler.java
+[java-interceptor]: apps/api-java/src/main/java/com/authapp/api/AuthInterceptor.java
 [java-limits]: apps/api-java/src/main/java/com/authapp/api/RateLimitConfig.java
+[java-users]: apps/api-java/src/main/java/com/authapp/api/UserController.java
 [node-app]: apps/api-node/src/app.ts
 [node-auth]: apps/api-node/src/authRoutes.ts
 [node-client]: apps/api-node/src/client.ts
+[node-http-errors]: apps/api-node/src/httpErrors.ts
 [node-limits]: apps/api-node/src/rateLimits.ts
 [node-require-auth]: apps/api-node/src/requireAuth.ts
+[node-users]: apps/api-node/src/userRoutes.ts
 
 ## Security notes
 
@@ -191,6 +233,7 @@ They differ only in how the routes and redirects are written:
 ├── tsconfig.base.json             # Compiler options shared by every project's tsconfig
 ├── eslint.config.base.mjs         # Shared ESLint setup; each project's eslint.config.mjs extends it
 ├── certs/                         # mkcert certificates (git-ignored), shared by both APIs and both dev servers
+├── data/                          # schema.sql, and the SQLite database auth.db (git-ignored), shared by both APIs
 ├── scripts/
 │   └── check-port.mjs             # Stops dev:java and dev:node if the API port is already in use
 ├── libs/
@@ -205,10 +248,11 @@ They differ only in how the routes and redirects are written:
 └── apps/
     ├── api-node/                  # Nx project "api-node"
     │   ├── server.ts              # Starts the HTTP or HTTPS server
-    │   └── src/                   # Express app, API routes, tokens, users, rate limits, config
+    │   ├── setRole.ts             # npm run set-role: changes a user's role
+    │   └── src/                   # Express app, API routes, tokens, roles, users, database, rate limits, config
     ├── api-java/                  # Nx project "api-java", built with Gradle
     │   ├── build.gradle           # Plugins and dependencies
-    │   └── src/main/java/         # AuthController, error handler, token services, rate limiter, front end build
+    │   └── src/main/java/         # Controllers, role check, user store, error handler, token services, rate limiter, front end build
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/

@@ -1,0 +1,6 @@
+# Overrides the main application.yaml in tests, so that they never touch data/auth.db.
+spring:
+  datasource:
+    url: "jdbc:sqlite::memory:"
+    hikari:
+      maximum-pool-size: 1 # each connection would get its own in-memory database

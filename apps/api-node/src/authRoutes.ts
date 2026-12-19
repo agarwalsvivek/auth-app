@@ -1,13 +1,7 @@
-// The five API endpoints. app.ts mounts them under /api.
-import {
-  Router,
-  type CookieOptions,
-  type Request,
-  type RequestHandler,
-  type Response,
-} from "express";
-import { STATUS_CODES } from "http";
+// Signing up, logging in and sessions. app.ts mounts these under /api.
+import { Router, type CookieOptions, type Request, type Response } from "express";
 import { isProd, REFRESH_TOKEN_TTL_MS } from "./config.ts";
+import { allowOnly, requireJson } from "./httpErrors.ts";
 import { loginLimiter, registerLimiter } from "./rateLimits.ts";
 import { requireAuth } from "./requireAuth.ts";
 import {
@@ -16,7 +10,7 @@ import {
   revokeRefreshToken,
   signAccessToken,
 } from "./tokens.ts";
-import { addUser, checkPassword, userExists } from "./users.ts";
+import { addUser, checkPassword, getUser, type User } from "./users.ts";
 
 const REFRESH_COOKIE = "refresh_token";
 const refreshCookieOptions: CookieOptions = {
@@ -43,41 +37,13 @@ function readRefreshToken(req: Request): string | undefined {
 }
 
 // Issues a new access token and a new refresh token (set as an httpOnly cookie).
-function issueTokens(res: Response, username: string) {
-  res.cookie(REFRESH_COOKIE, createRefreshToken(username), {
+function issueTokens(res: Response, { id, username, role }: User) {
+  res.cookie(REFRESH_COOKIE, createRefreshToken(id), {
     ...refreshCookieOptions,
     maxAge: REFRESH_TOKEN_TTL_MS,
   });
-  return { username, accessToken: signAccessToken(username) };
+  return { username, role, accessToken: signAccessToken(id) };
 }
-
-// For 405 and 415. Same payload as api-java, where Spring Boot generates it.
-function sendHttpError(req: Request, res: Response, status: 405 | 415) {
-  res.status(status).json({
-    timestamp: new Date().toISOString(),
-    status,
-    error: STATUS_CODES[status],
-    path: req.baseUrl + req.path, // without the query string
-  });
-}
-
-// Rejects a body that express.json() skipped because of its Content-Type. An empty
-// body is let through, and the routes treat its fields as missing.
-const requireJson: RequestHandler = (req, res, next) => {
-  const hasBody = req.get("Content-Length") !== "0";
-  if (hasBody && req.is("application/json") === false) return sendHttpError(req, res, 415);
-  next();
-};
-
-// Goes after a path's real route, so it only sees the methods that route doesn't
-// handle. Express answers OPTIONS itself.
-const allowOnly =
-  (method: "GET" | "POST"): RequestHandler =>
-  (req, res, next) => {
-    if (req.method === "OPTIONS") return next();
-    res.set("Allow", method);
-    sendHttpError(req, res, 405);
-  };
 
 export const authRoutes = Router();
 
@@ -91,28 +57,29 @@ authRoutes.post("/register", registerLimiter, requireJson, async (req, res) => {
   if (Buffer.byteLength(password) > 72)
     return res.status(400).json({ error: "Password is too long" });
 
-  if (!(await addUser(username, password)))
-    return res.status(409).json({ error: "Username already taken" });
-  res.status(201).json(issueTokens(res, username));
+  const user = await addUser(username, password);
+  if (!user) return res.status(409).json({ error: "Username already taken" });
+  res.status(201).json(issueTokens(res, user));
 });
 
 authRoutes.post("/login", loginLimiter, requireJson, async (req, res) => {
   const { username, password } = readCredentials(req.body);
-  if (!(await checkPassword(username, password)))
-    return res.status(401).json({ error: "Invalid username or password" });
-  res.json(issueTokens(res, username));
+  const user = await checkPassword(username, password);
+  if (!user) return res.status(401).json({ error: "Invalid username or password" });
+  res.json(issueTokens(res, user));
 });
 
 // Exchanges a valid refresh token for a new access token. The refresh token is
 // single-use: it is deleted and replaced (rotation).
 authRoutes.post("/refresh", (req, res) => {
   const token = readRefreshToken(req);
-  const username = token && consumeRefreshToken(token);
-  if (!username || !userExists(username)) {
+  const userId = token && consumeRefreshToken(token);
+  const user = userId ? getUser(userId) : undefined;
+  if (!user) {
     res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
     return res.status(401).json({ error: "Not logged in" });
   }
-  res.json(issueTokens(res, username));
+  res.json(issueTokens(res, user));
 });
 
 authRoutes.post("/logout", (req, res) => {
@@ -123,7 +90,7 @@ authRoutes.post("/logout", (req, res) => {
 });
 
 authRoutes.get("/me", requireAuth, (req, res) => {
-  res.json({ username: req.user });
+  res.json({ username: req.user?.username, role: req.user?.role });
 });
 
 authRoutes.all(["/register", "/login", "/refresh", "/logout"], allowOnly("POST"));

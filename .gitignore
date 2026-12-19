@@ -7,6 +7,9 @@ node_modules/
 !.env.example
 certs/
 
+# Local SQLite database (and its temporary -journal file)
+data/*.db*
+
 # Logs
 logs/
 *.log

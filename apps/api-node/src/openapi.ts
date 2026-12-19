@@ -1,8 +1,13 @@
 // The API's OpenAPI description. Swagger UI shows it at /api/docs.
+import { ROLES } from "./users.ts";
+
 const json = (schema: object) => ({ "application/json": { schema } });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const error = (description: string) => ({ description, content: json(ref("Error")) });
 const tokens = (description: string) => ({ description, content: json(ref("Tokens")) });
+const user = (description: string) => ({ description, content: json(ref("User")) });
+const idParameter = { name: "id", in: "path", required: true, schema: { type: "integer" } };
+const bearer = [{ bearer: [] }];
 const credentials = { required: true, content: json(ref("Credentials")) };
 
 export const openapi = {
@@ -39,13 +44,60 @@ export const openapi = {
     "/api/logout": { post: { responses: { 200: { description: "Logged out" } } } },
     "/api/me": {
       get: {
-        security: [{ bearer: [] }],
+        security: bearer,
         responses: {
           200: {
             description: "The logged-in user",
-            content: json({ type: "object", properties: { username: { type: "string" } } }),
+            content: json({
+              type: "object",
+              properties: { username: { type: "string" }, role: ref("Role") },
+            }),
           },
           401: error("Not logged in"),
+        },
+      },
+    },
+    "/api/users": {
+      get: {
+        description: "Needs the role support or admin.",
+        security: bearer,
+        responses: {
+          200: {
+            description: "All users, by username",
+            content: json({ type: "array", items: ref("User") }),
+          },
+          401: error("Not logged in"),
+          403: error("Not allowed"),
+        },
+      },
+    },
+    "/api/users/{id}": {
+      parameters: [idParameter],
+      patch: {
+        description: "Changes a user's role. Needs the role admin.",
+        security: bearer,
+        requestBody: {
+          required: true,
+          content: json({ type: "object", required: ["role"], properties: { role: ref("Role") } }),
+        },
+        responses: {
+          200: user("The changed user"),
+          400: error("Missing or unknown role"),
+          401: error("Not logged in"),
+          403: error("Not allowed"),
+          404: error("User not found"),
+          409: error("This is the last admin"),
+        },
+      },
+      delete: {
+        description: "Needs the role admin.",
+        security: bearer,
+        responses: {
+          200: { description: "User deleted" },
+          401: error("Not logged in"),
+          403: error("Not allowed"),
+          404: error("User not found"),
+          409: error("This is the last admin"),
         },
       },
     },
@@ -63,7 +115,21 @@ export const openapi = {
       },
       Tokens: {
         type: "object",
-        properties: { username: { type: "string" }, accessToken: { type: "string" } },
+        properties: {
+          username: { type: "string" },
+          role: ref("Role"),
+          accessToken: { type: "string" },
+        },
+      },
+      Role: { type: "string", enum: ROLES },
+      User: {
+        type: "object",
+        properties: {
+          id: { type: "integer" },
+          username: { type: "string" },
+          role: ref("Role"),
+          createdAt: { type: "string", format: "date-time" },
+        },
       },
       Error: { type: "object", properties: { error: { type: "string" } } },
     },

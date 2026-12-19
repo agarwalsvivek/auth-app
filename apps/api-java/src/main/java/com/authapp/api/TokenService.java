@@ -20,6 +20,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Service;
 
+// Tokens refer to the user by id, so if someone signs up with a deleted user's name,
+// the old tokens don't work for them.
 @Service
 public class TokenService {
 
@@ -40,10 +42,10 @@ public class TokenService {
 		this.decoder = NimbusJwtDecoder.withSecretKey(secretKey).macAlgorithm(MacAlgorithm.HS256).build();
 	}
 
-	String createAccessToken(String username) {
+	String createAccessToken(long userId) {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.subject(username)
+			.subject(String.valueOf(userId))
 			.issuedAt(now)
 			.expiresAt(now.plus(ACCESS_TOKEN_TTL))
 			.build();
@@ -51,17 +53,18 @@ public class TokenService {
 		return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
 	}
 
-	// Returns the token's username, or empty if the token is invalid or expired.
-	Optional<String> verifyAccessToken(String token) {
+	// Returns the token's user id, or empty if the token is invalid or expired.
+	Optional<Long> verifyAccessToken(String token) {
 		try {
-			return Optional.ofNullable(decoder.decode(token).getSubject());
+			return Optional.of(Long.valueOf(decoder.decode(token).getSubject()));
 		}
-		catch (JwtException e) {
+		catch (JwtException | NumberFormatException e) {
 			return Optional.empty();
 		}
 	}
 
-	// Without JWT_SECRET, tokens stop working on restart. So do accounts, which are in memory.
+	// Without JWT_SECRET, access tokens stop working on restart. Refresh tokens do
+	// anyway, because they are in memory.
 	private static byte[] randomKey() {
 		byte[] key = new byte[MIN_KEY_BYTES];
 		new SecureRandom().nextBytes(key);

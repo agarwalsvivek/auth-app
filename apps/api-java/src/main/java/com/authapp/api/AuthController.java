@@ -3,8 +3,8 @@ package com.authapp.api;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -15,8 +15,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,18 +31,18 @@ public class AuthController {
 
 	private static final String REFRESH_COOKIE = "refresh_token";
 
-	// Username -> bcrypt hash. In memory, so accounts are lost on restart.
-	private final Map<String, String> users = new ConcurrentHashMap<>();
 	private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder(10);
 	// Compared against when the username is unknown, so that login takes just as long.
 	private final String dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 
+	private final UserStore users;
 	private final TokenService tokenService;
 	private final RefreshTokenService refreshTokenService;
 	private final boolean secureCookies;
 
-	AuthController(TokenService tokenService, RefreshTokenService refreshTokenService,
+	AuthController(UserStore users, TokenService tokenService, RefreshTokenService refreshTokenService,
 			@Value("${NODE_ENV:}") String nodeEnv) {
+		this.users = users;
 		this.tokenService = tokenService;
 		this.refreshTokenService = refreshTokenService;
 		// Same .env setting as api-node: production runs behind HTTPS.
@@ -69,12 +69,9 @@ public class AuthController {
 			return error(HttpStatus.BAD_REQUEST, "Password is too long");
 		}
 
-		// putIfAbsent checks and saves in one step, so two simultaneous sign-ups
-		// can't both take the same username.
-		if (users.putIfAbsent(username, passwordEncoder.encode(password)) != null) {
-			return error(HttpStatus.CONFLICT, "Username already taken");
-		}
-		return issueTokens(HttpStatus.CREATED, username);
+		return users.add(username, passwordEncoder.encode(password))
+			.map(user -> issueTokens(HttpStatus.CREATED, user))
+			.orElseGet(() -> error(HttpStatus.CONFLICT, "Username already taken"));
 	}
 
 	@PostMapping("/login")
@@ -82,17 +79,17 @@ public class AuthController {
 	@ApiResponse(responseCode = "401", description = "Invalid username or password")
 	@ApiResponse(responseCode = "429", description = "Too many failed logins")
 	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body) {
-		String username = readString(body, "username");
 		String password = readString(body, "password");
 
 		// Same error and same bcrypt work for an unknown user and a wrong password,
 		// so a caller can't find out which usernames exist.
-		String hash = users.get(username);
-		boolean passwordOk = passwordEncoder.matches(password, hash != null ? hash : dummyHash);
-		if (hash == null || !passwordOk) {
+		Optional<UserStore.User> user = users.find(readString(body, "username"));
+		String hash = user.flatMap(found -> users.findPasswordHash(found.id())).orElse(dummyHash);
+		boolean passwordOk = passwordEncoder.matches(password, hash);
+		if (user.isEmpty() || !passwordOk) {
 			return error(HttpStatus.UNAUTHORIZED, "Invalid username or password");
 		}
-		return issueTokens(HttpStatus.OK, username);
+		return issueTokens(HttpStatus.OK, user.get());
 	}
 
 	// Swaps a valid refresh token for a new access token and a new refresh token.
@@ -102,24 +99,20 @@ public class AuthController {
 	ResponseEntity<Map<String, String>> refresh(
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, defaultValue = "") String refreshToken) {
 		return refreshTokenService.consume(refreshToken)
-			.map(username -> issueTokens(HttpStatus.OK, username))
+			.flatMap(users::find) // empty if deleted since
+			.map(user -> issueTokens(HttpStatus.OK, user))
 			.orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 				.header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)) // deletes it
 				.body(Map.of("error", "Not logged in")));
 	}
 
 	@GetMapping("/me")
+	@RequireRole(Role.user)
 	@SecurityRequirement(name = "bearer")
 	@ApiResponse(responseCode = "200", description = "The logged-in user")
 	@ApiResponse(responseCode = "401", description = "Not logged in")
-	ResponseEntity<Map<String, String>> me(
-			@Parameter(hidden = true) @RequestHeader(name = "Authorization", defaultValue = "") String authorization) {
-		if (!authorization.startsWith("Bearer ")) {
-			return error(HttpStatus.UNAUTHORIZED, "Not logged in");
-		}
-		return tokenService.verifyAccessToken(authorization.substring("Bearer ".length()))
-			.map(username -> ResponseEntity.ok(Map.of("username", username)))
-			.orElseGet(() -> error(HttpStatus.UNAUTHORIZED, "Invalid or expired token"));
+	Map<String, String> me(@Parameter(hidden = true) @RequestAttribute UserStore.User user) {
+		return Map.of("username", user.username(), "role", user.role().name());
 	}
 
 	@PostMapping("/logout")
@@ -139,11 +132,12 @@ public class AuthController {
 
 	// The access token goes in the body, the refresh token in a cookie that
 	// JavaScript can't read.
-	private ResponseEntity<Map<String, String>> issueTokens(HttpStatus status, String username) {
-		String refreshToken = refreshTokenService.create(username);
+	private ResponseEntity<Map<String, String>> issueTokens(HttpStatus status, UserStore.User user) {
+		String refreshToken = refreshTokenService.create(user.id());
 		return ResponseEntity.status(status)
 			.header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken, RefreshTokenService.TTL))
-			.body(Map.of("username", username, "accessToken", tokenService.createAccessToken(username)));
+			.body(Map.of("username", user.username(), "role", user.role().name(), "accessToken",
+					tokenService.createAccessToken(user.id())));
 	}
 
 	private String refreshCookie(String value, Duration maxAge) {

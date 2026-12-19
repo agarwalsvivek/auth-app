@@ -3,7 +3,6 @@ package com.authapp.api;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,14 +20,13 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import tools.jackson.databind.JsonNode;
+
 @RestController
 @RequestMapping("/api")
 public class AuthController {
 
 	private static final String REFRESH_COOKIE = "refresh_token";
-
-	record Credentials(String username, String password) {
-	}
 
 	// Username -> bcrypt hash. In memory, so accounts are lost on restart.
 	private final Map<String, String> users = new ConcurrentHashMap<>();
@@ -49,12 +47,12 @@ public class AuthController {
 	}
 
 	@PostMapping("/register")
-	ResponseEntity<Map<String, String>> register(@RequestBody Credentials body) {
-		String username = body.username();
-		String password = body.password();
+	ResponseEntity<Map<String, String>> register(@RequestBody(required = false) JsonNode body) {
+		String username = readString(body, "username");
+		String password = readString(body, "password");
 		System.out.println(">>>>> username   :" + username);
 
-		if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
+		if (username.isEmpty() || password.isEmpty()) {
 			return error(HttpStatus.BAD_REQUEST, "Username and password required");
 		}
 		if (password.length() < 5) {
@@ -74,9 +72,9 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	ResponseEntity<Map<String, String>> login(@RequestBody Credentials body) {
-		String username = Objects.requireNonNullElse(body.username(), "");
-		String password = Objects.requireNonNullElse(body.password(), "");
+	ResponseEntity<Map<String, String>> login(@RequestBody(required = false) JsonNode body) {
+		String username = readString(body, "username");
+		String password = readString(body, "password");
 
 		// Same error and same bcrypt work for an unknown user and a wrong password,
 		// so a caller can't find out which usernames exist.
@@ -117,6 +115,12 @@ public class AuthController {
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)) // deletes it
 			.body(Map.of("ok", true));
+	}
+
+	// Anything that isn't a string becomes "", which the endpoints treat as missing.
+	// A String parameter or field would turn the number 12345 into "12345" instead.
+	private static String readString(JsonNode body, String field) {
+		return body == null ? "" : body.path(field).stringValue("");
 	}
 
 	// The access token goes in the body, the refresh token in a cookie that

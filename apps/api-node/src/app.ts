@@ -1,7 +1,7 @@
 // Builds the Express app. It doesn't start listening (server.ts does), so tests
 // can import it without opening a port.
 import cookieParser from "cookie-parser";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import { authRoutes } from "./authRoutes.ts";
 import { client } from "./client.ts";
 import { isProd } from "./config.ts";
@@ -19,3 +19,10 @@ app.use("/api", authRoutes);
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 
 app.use(client);
+
+// A body that isn't valid JSON gets a JSON error, not Express's HTML error page.
+const invalidJson: ErrorRequestHandler = (err: { type?: string }, _req, res, next) => {
+  if (err.type !== "entity.parse.failed") return next(err);
+  res.status(400).json({ error: "Invalid JSON" });
+};
+app.use(invalidJson);

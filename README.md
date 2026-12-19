@@ -102,7 +102,6 @@ It differs from `api-node` in these ways:
 - `npm start` runs `api-node`, not this API.
 - It looks for the HTTPS certificates only in `certs/`, and ignores `HTTPS_KEY` and `HTTPS_CERT`.
 - It reads `PORT`, `JWT_SECRET` and `NODE_ENV` from the root `.env`, but `JWT_SECRET` must be at least 32 characters. If it isn't set, the server generates a random one at each start, even in production.
-- It rejects passwords longer than 72 bytes with a `400`, because bcrypt can't hash them.
 - It accepts an access token for up to 60 seconds after it expires, to allow for clock differences.
 - It doesn't read `X-Forwarded-For`. Behind a reverse proxy, all clients would share one rate limit, so configure that before deploying it.
 
@@ -113,17 +112,19 @@ All endpoints accept and return JSON. Authentication uses two tokens:
 - **Access token:** a JWT signed with HS256 that expires after 15 minutes. It is returned in the response body and sent as `Authorization: Bearer <token>`. The front end keeps it in memory only.
 - **Refresh token:** a random opaque value in the `refresh_token` cookie (`httpOnly`, `sameSite=strict`, `path=/api`). It lasts 7 days. Only its SHA-256 hash is stored on the server. Each refresh replaces it with a new one, and logout revokes it.
 
-| Method | Path            | Body                     | Responses                                                                                                                      |
-| ------ | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 5 chars · `409` username taken · `429` too many attempts |
-| POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `401` invalid username or password · `429` too many failed logins                          |
-| POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                 |
-| POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                               |
-| GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                          |
+| Method | Path            | Body                     | Responses                                                                                                                                                   |
+| ------ | --------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/register` | `{ username, password }` | `201` `{ username, accessToken }` · `400` missing fields / password < 5 chars or > 72 bytes / invalid JSON · `409` username taken · `429` too many attempts |
+| POST   | `/api/login`    | `{ username, password }` | `200` `{ username, accessToken }` · `400` invalid JSON · `401` invalid username or password · `429` too many failed logins                                  |
+| POST   | `/api/refresh`  | — (uses refresh cookie)  | `200` `{ username, accessToken }` and a new refresh cookie · `401` missing, expired or revoked                                                              |
+| POST   | `/api/logout`   | —                        | `200` `{ ok: true }` (revokes the refresh token)                                                                                                            |
+| GET    | `/api/me`       | — (Bearer token)         | `200` `{ username }` · `401` missing or invalid token                                                                                                       |
+
+Using the wrong method on one of these paths returns `405`. Sending `/api/register` or `/api/login` a body without `Content-Type: application/json` returns `415`. The body of both is `{ timestamp, status, error, path }`; the errors in the table return only `{ error }`.
 
 ## Security notes
 
-- Passwords are hashed with bcrypt (cost factor 10).
+- Passwords are hashed with bcrypt (cost factor 10). Registration rejects passwords longer than 72 bytes, because bcrypt can't use the rest.
 - Login returns the same error for an unknown user and a wrong password, and runs bcrypt in both cases so they take about the same time. This keeps usernames from being enumerated through login. Registration still reveals whether a username is taken (`409`), but it is rate limited.
 - Login allows 10 failed attempts per 15 minutes, and registration allows 10 attempts per hour. Past the limit, the API returns `429` with a `Retry-After` header. Limits are per client IP, and the counts are kept in memory, so they reset when the server restarts.
 - In `api-node` with `NODE_ENV=production`, the client IP comes from the `X-Forwarded-For` header set by the reverse proxy. Don't expose the server directly in that mode: clients could fake the header and get around the limits.
@@ -175,7 +176,7 @@ They differ only in how the routes and redirects are written:
     │   └── src/                   # Express app, API routes, tokens, users, rate limits, config
     ├── api-java/                  # Nx project "api-java", built with Gradle
     │   ├── build.gradle           # Plugins and dependencies
-    │   └── src/main/java/         # AuthController, token services, rate limiter, front end build
+    │   └── src/main/java/         # AuthController, error handler, token services, rate limiter, front end build
     ├── react-router/              # Nx project "react-router"
     │   ├── vite.config.ts         # HTTPS certs, /api proxy
     │   └── src/

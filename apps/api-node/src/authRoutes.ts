@@ -1,5 +1,12 @@
 // The five API endpoints. app.ts mounts them under /api.
-import { Router, type CookieOptions, type Request, type Response } from "express";
+import {
+  Router,
+  type CookieOptions,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
+import { STATUS_CODES } from "http";
 import { isProd, REFRESH_TOKEN_TTL_MS } from "./config.ts";
 import { loginLimiter, registerLimiter } from "./rateLimits.ts";
 import { requireAuth } from "./requireAuth.ts";
@@ -44,21 +51,52 @@ function issueTokens(res: Response, username: string) {
   return { username, accessToken: signAccessToken(username) };
 }
 
+// For 405 and 415. Same payload as api-java, where Spring Boot generates it.
+function sendHttpError(req: Request, res: Response, status: 405 | 415) {
+  res.status(status).json({
+    timestamp: new Date().toISOString(),
+    status,
+    error: STATUS_CODES[status],
+    path: req.baseUrl + req.path, // without the query string
+  });
+}
+
+// Rejects a body that express.json() skipped because of its Content-Type. An empty
+// body is let through, and the routes treat its fields as missing.
+const requireJson: RequestHandler = (req, res, next) => {
+  const hasBody = req.get("Content-Length") !== "0";
+  if (hasBody && req.is("application/json") === false) return sendHttpError(req, res, 415);
+  next();
+};
+
+// Goes after a path's real route, so it only sees the methods that route doesn't
+// handle. Express answers OPTIONS itself.
+const allowOnly =
+  (method: "GET" | "POST"): RequestHandler =>
+  (req, res, next) => {
+    if (req.method === "OPTIONS") return next();
+    res.set("Allow", method);
+    sendHttpError(req, res, 405);
+  };
+
 export const authRoutes = Router();
 
-authRoutes.post("/register", registerLimiter, async (req, res) => {
+authRoutes.post("/register", registerLimiter, requireJson, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
   if (password.length < 5)
     return res.status(400).json({ error: "Password must be at least 5 characters" });
+  // bcrypt ignores everything after the first 72 bytes.
+  if (Buffer.byteLength(password) > 72)
+    return res.status(400).json({ error: "Password is too long" });
 
   if (!(await addUser(username, password)))
     return res.status(409).json({ error: "Username already taken" });
   res.status(201).json(issueTokens(res, username));
 });
 
-authRoutes.post("/login", loginLimiter, async (req, res) => {
+authRoutes.post("/login", loginLimiter, requireJson, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   if (!(await checkPassword(username, password)))
     return res.status(401).json({ error: "Invalid username or password" });
@@ -87,3 +125,6 @@ authRoutes.post("/logout", (req, res) => {
 authRoutes.get("/me", requireAuth, (req, res) => {
   res.json({ username: req.user });
 });
+
+authRoutes.all(["/register", "/login", "/refresh", "/logout"], allowOnly("POST"));
+authRoutes.all("/me", allowOnly("GET"));

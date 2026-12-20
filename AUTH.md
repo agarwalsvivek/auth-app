@@ -53,7 +53,7 @@ sequenceDiagram
 
 **Parallel refreshes** would log the user out, because each refresh token works only once. So all callers in a tab share one `/api/refresh` request, and tabs take turns, using a browser lock (Web Locks). `restoreSession()` runs outside React, where StrictMode can't run it twice.
 
-**Logout** deletes the refresh token on the server and clears the cookie and the client's session, in every tab.
+**Logout** deletes the refresh token on the server and clears the cookie and the client's session, in every tab. If the request fails, the user stays logged in and sees an error, because only the API can delete the cookie.
 
 ## Opening an API URL in the browser
 
@@ -174,6 +174,7 @@ In the front end, call the endpoint with `api()` from `@auth-app/auth-core`, not
 | Stolen password database       | Passwords are hashed with bcrypt (cost 10), and refresh tokens with SHA-256. Registration rejects passwords over 72 bytes, because bcrypt can't use the rest                |
 | Password guessing              | 10 failed logins per 15 minutes, per IP. Past the limit, the API returns `429` with a `Retry-After` header                                                                  |
 | Mass sign-ups                  | 10 attempts per hour, per IP                                                                                                                                                |
+| Oversized requests             | Usernames can have at most 50 characters, and JSON bodies about 100 KB                                                                                                      |
 | Finding valid usernames        | Login gives the same error and does the same bcrypt work whether or not the user exists. Registration still reveals it                                                      |
 | Lookalike usernames            | `Bob` and `bob` count as the same username, so nobody can register a copy of a name in a different case                                                                     |
 | Users giving themselves a role | Changing roles needs a permission that only admins have by default, and sign-up ignores a role in the request                                                               |

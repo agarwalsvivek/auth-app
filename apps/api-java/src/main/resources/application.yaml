@@ -8,6 +8,12 @@ spring:
     init:
       mode: always # the default is to create tables only in in-memory databases
       schema-locations: file:../../data/schema.sql
+  # Stops reading larger JSON bodies. The same limit as Express has by default.
+  jackson:
+    factory:
+      constraints:
+        read:
+          max-document-length: 102400 # 100 KB
 
 roles-file: file:../../data/roles.json # shared with api-node, like the database
 

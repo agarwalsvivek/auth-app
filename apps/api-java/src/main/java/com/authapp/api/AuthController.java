@@ -64,6 +64,9 @@ public class AuthController {
 		if (username.isEmpty() || password.isEmpty()) {
 			return error(HttpStatus.BAD_REQUEST, "Username and password required");
 		}
+		if (username.length() > 20) {
+			return error(HttpStatus.BAD_REQUEST, "Username must be at most 20 characters");
+		}
 		if (password.length() < 5) {
 			return error(HttpStatus.BAD_REQUEST, "Password must be at least 5 characters");
 		}

@@ -14,12 +14,17 @@ export async function register(credentials: Credentials): Promise<void> {
   setSession(await changeLogin<SessionResponse>("/api/register", credentials));
 }
 
+/**
+ * If the request fails, the user stays logged in. Only the API can delete the refresh
+ * cookie, so clearing just this tab would look like a logout until the next page load.
+ */
 export async function logout(): Promise<void> {
   try {
     await changeLogin("/api/logout");
-  } finally {
-    setSession(null);
+  } catch (cause) {
+    throw new Error("Couldn't log out. You're still logged in, so please try again.", { cause });
   }
+  setSession(null);
 }
 
 /** On page load, use the refresh cookie (if any) to restore the session. */

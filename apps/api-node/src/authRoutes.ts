@@ -62,6 +62,8 @@ authRoutes.post("/register", registerLimiter, requireJson, async (req, res) => {
   const { username, password } = readCredentials(req.body);
   if (!username || !password)
     return res.status(400).json({ error: "Username and password required" });
+  if (username.length > 20)
+    return res.status(400).json({ error: "Username must be at most 20 characters" });
   if (password.length < 5)
     return res.status(400).json({ error: "Password must be at least 5 characters" });
   // bcrypt ignores everything after the first 72 bytes.
